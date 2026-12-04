@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "mcp-filesystem",
+  "displayName": "受控工作区 MCP 桥接",
+  "version": "0.1.0",
+  "description": "将 ~/.verdor/daemon/settings.json 中配置的受管 MCP Server（filesystem）映射为 Verdor 插件工具通道。",
+  "runtime": {
+    "kind": "mcp",
+    "mcpServer": "filesystem",
+    "minHostProtocol": 1
+  },
+  "abilities": {
+    "provides": ["ai.tools@v1"],
+    "uses": []
+  },
+  "permissions": [
+    "workspace:read"
+  ],
+  "tools": [
+    {
+      "name": "read_file",
+      "description": "通过受管 MCP filesystem 服务读取授权工作区文件内容",
+      "requiresApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" }
+        },
+        "required": ["path"]
+      }
+    },
+    {
+      "name": "write_file",
+      "description": "通过受管 MCP filesystem 服务写入文件（须人工审批）",
+      "requiresApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "content": { "type": "string" }
+        },
+        "required": ["path", "content"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-grpc-plugin",
+  "name": "Verdor Demo Workbench (gRPC)",
+  "summary": "官方全能力 go-grpc-plugins 参考模板，覆盖 7 项 provides 能力、SDUI 缓存协商与沙箱 iframe 主题联动",
+  "channel": "official",
+  "categories": ["template", "developer-tools"],
+  "tags": ["grpc", "template", "sdui", "iframe", "tui", "link-card"],
+  "author": {
+    "name": "VerdorAI Official",
+    "github": "VerdorAI",
+    "url": "https://verdor.dev"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/VerdorAI/VerdorPlugins",
+  "homepage": "https://verdor.dev",
+  "verified": true,
+  "installable": true,
+  "minDaemonVersion": "0.1.0",
+  "platforms": [
+    "darwin/arm64",
+    "darwin/amd64",
+    "linux/amd64",
+    "linux/arm64",
+    "windows/amd64"
+  ],
+  "source": {
+    "type": "monorepo",
+    "path": "official/demo-grpc-plugin"
+  },
+  "manifestPath": "./manifest.json"
+}

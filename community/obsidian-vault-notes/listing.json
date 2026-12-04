@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "obsidian-vault-notes",
+  "name": "Obsidian 笔记库协同",
+  "summary": "社区 gRPC 知识库扩展，支持双向链接卡片解析、SDUI 笔记树与受审批写入",
+  "channel": "community",
+  "categories": ["productivity"],
+  "tags": ["obsidian", "markdown", "notes", "grpc", "sdui", "community-example"],
+  "author": {
+    "name": "Verdor Community Examples",
+    "github": "VerdorAI",
+    "url": "https://github.com/VerdorAI/VerdorPlugins"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/VerdorAI/VerdorPlugins",
+  "homepage": "https://verdor.dev",
+  "verified": false,
+  "installable": true,
+  "minDaemonVersion": "0.1.0",
+  "platforms": [
+    "darwin/arm64",
+    "darwin/amd64",
+    "linux/amd64",
+    "linux/arm64",
+    "windows/amd64"
+  ],
+  "source": {
+    "type": "external",
+    "releaseUrl": "https://github.com/VerdorAI/VerdorPlugins/releases",
+    "ref": "v0.1.0"
+  },
+  "manifestPath": "./manifest.json"
+}

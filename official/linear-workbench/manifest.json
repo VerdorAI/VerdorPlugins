@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "id": "linear-workbench",
+  "displayName": "Linear 工作台",
+  "version": "0.1.0",
+  "description": "连接 Linear 团队工作区，提供右侧栏双区看板、Issue 悬停卡片解析及受人工审批保护的状态更新工具。",
+  "runtime": {
+    "kind": "grpc",
+    "entrypoint": "./bin/plugin-server",
+    "keepAlive": false,
+    "minHostProtocol": 1
+  },
+  "abilities": {
+    "provides": [
+      "ai.tools@v1",
+      "ui.right_side@v1",
+      "ui.sdui@v1",
+      "ui.iframe@v1",
+      "link.card@v1"
+    ],
+    "uses": [
+      "host.http@v1",
+      "host.secret@v1",
+      "host.session@v1",
+      "host.ui_effect@v1"
+    ]
+  },
+  "permissions": [
+    "network:api.linear.app",
+    "secret:linear_api_key",
+    "session:send",
+    "ui:open_tab"
+  ],
+  "links": [
+    {
+      "id": "linear-issue",
+      "patterns": ["https://linear.app/{workspace}/issue/{issueId}"],
+      "icon": "CircleDot"
+    }
+  ],
+  "rightSide": {
+    "register": true,
+    "title": "Linear",
+    "icon": "Kanban",
+    "uiMode": "html",
+    "entry": "./ui/index.html",
+    "sheet": {
+      "enabled": true,
+      "policy": "sheet-on-select",
+      "defaultWidthRatio": 0.65
+    },
+    "mobileFallback": "declarative",
+    "tuiFallback": "declarative"
+  },
+  "tools": [
+    {
+      "name": "update_issue_state",
+      "description": "更新指定 Linear Issue 状态并同步刷新右侧看板",
+      "requiresApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "issueId": { "type": "string" },
+          "state": { "type": "string" }
+        },
+        "required": ["issueId", "state"]
+      }
+    }
+  ]
+}

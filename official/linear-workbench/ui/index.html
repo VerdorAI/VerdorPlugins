@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Linear 工作台</title>
+    <style>
+      :root {
+        --background: #141716;
+        --foreground: #e2eae8;
+        --card: #1b201e;
+        --muted: #8b9a95;
+        --primary: #66c69a;
+        --border: #364e4c;
+        --radius: 12px;
+        --verdor-ease: cubic-bezier(0.2, 0, 0, 1);
+        --verdor-duration: 180ms;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: var(--background);
+        color: var(--foreground);
+        transition: background var(--verdor-duration) var(--verdor-ease),
+          color var(--verdor-duration) var(--verdor-ease);
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 14px;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      button {
+        margin-top: 12px;
+        padding: 6px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--primary);
+        background: var(--primary);
+        color: var(--background);
+        cursor: pointer;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h3>Linear 工作台</h3>
+      <p class="muted" id="themeState">正在同步宿主语义主题 Token…</p>
+      <button id="quoteIssueBtn" type="button">引用当前 Issue 到对话</button>
+    </div>
+    <script>
+      const CHANNEL = 'verdor-plugin-v1';
+      window.addEventListener('message', (event) => {
+        const msg = event.data;
+        if (!msg || msg.channel !== CHANNEL) return;
+        if (msg.type === 'host:theme' && msg.payload) {
+          document.documentElement.setAttribute('data-theme', msg.payload.theme || 'dark');
+          const tokens = msg.payload.tokens || {};
+          for (const [k, v] of Object.entries(tokens)) {
+            document.documentElement.style.setProperty(k, v);
+          }
+          document.getElementById('themeState').textContent =
+            '已接入 Linear 工作台 · 主题: ' + (msg.payload.theme || 'dark');
+        }
+      });
+      document.getElementById('quoteIssueBtn').addEventListener('click', () => {
+        window.parent.postMessage(
+          {
+            channel: CHANNEL,
+            id: String(Date.now()),
+            type: 'composeQuote',
+            payload: { text: '@linear-workbench 请分析当前迭代阻塞项并更新对应 Issue 状态' },
+          },
+          '*',
+        );
+      });
+      window.parent.postMessage({ channel: CHANNEL, id: 'init', type: 'ready' }, '*');
+    </script>
+  </body>
+</html>

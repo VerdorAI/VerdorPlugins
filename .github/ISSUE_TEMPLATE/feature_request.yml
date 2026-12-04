@@ -1,0 +1,12 @@
+name: 官方插件或市场功能建议
+description: 建议新增官方插件、Ability 能力分类或市场工具链改进
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景与痛点
+      description: 请描述你希望插件实现的能力及适用端面（Desktop / CLI / Mobile）
+    validations:
+      required: true

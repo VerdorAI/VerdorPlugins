@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "mcp-filesystem",
+  "name": "受控工作区 MCP 桥接",
+  "summary": "官方 MCP 适配器示例插件，通过 VerdorDaemon McpAdapter 复用标准 filesystem MCP Server",
+  "channel": "official",
+  "categories": ["mcp", "developer-tools"],
+  "tags": ["mcp", "filesystem", "bridge", "adapter"],
+  "author": {
+    "name": "VerdorAI Official",
+    "github": "VerdorAI",
+    "url": "https://verdor.dev"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/VerdorAI/VerdorPlugins",
+  "homepage": "https://verdor.dev",
+  "verified": true,
+  "installable": true,
+  "minDaemonVersion": "0.1.0",
+  "platforms": ["any"],
+  "source": {
+    "type": "monorepo",
+    "path": "official/mcp-filesystem"
+  },
+  "manifestPath": "./manifest.json"
+}

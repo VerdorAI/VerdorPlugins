@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "linear-workbench",
+  "name": "Linear 工作台",
+  "summary": "官方 Linear Issue 协同工作台，支持 Right Side 沙盒工作区、SDUI 降级、LinkCard 卡片与状态流转",
+  "channel": "official",
+  "categories": ["productivity"],
+  "tags": ["linear", "issues", "kanban", "sdui", "iframe", "link-card"],
+  "author": {
+    "name": "VerdorAI Official",
+    "github": "VerdorAI",
+    "url": "https://verdor.dev"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/VerdorAI/VerdorPlugins",
+  "homepage": "https://verdor.dev",
+  "verified": true,
+  "installable": true,
+  "minDaemonVersion": "0.1.0",
+  "platforms": [
+    "darwin/arm64",
+    "darwin/amd64",
+    "linux/amd64",
+    "linux/arm64",
+    "windows/amd64"
+  ],
+  "source": {
+    "type": "monorepo",
+    "path": "official/linear-workbench"
+  },
+  "manifestPath": "./manifest.json"
+}

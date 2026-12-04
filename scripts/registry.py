@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""VerdorPlugins 市场校验器与索引构建器（零外部依赖，对齐 VerdorDaemon manifest.go）。"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+
+PLUGIN_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,47}$")
+TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+ABILITY_RE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*@v[1-9][0-9]*$")
+SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$")
+RESERVED_PREFIXES = ("verdor-", "core-", "builtin-", "system-")
+
+PROVIDES_ABILITIES = {
+    "ai.tools@v1",
+    "ui.right_side@v1",
+    "ui.sdui@v1",
+    "ui.iframe@v1",
+    "ui.tui_canvas@v1",
+    "link.card@v1",
+    "board.status@v1",
+}
+
+USES_ABILITIES = {
+    "host.http@v1",
+    "host.secret@v1",
+    "host.session@v1",
+    "host.ui_effect@v1",
+}
+
+VALID_PLATFORMS = {
+    "any",
+    "darwin/arm64",
+    "darwin/amd64",
+    "linux/amd64",
+    "linux/arm64",
+    "windows/amd64",
+}
+
+MIN_SHEET_RATIO = 0.45
+MAX_SHEET_RATIO = 0.80
+HOST_PROTOCOL_VERSION = 1
+
+
+def load_json(path: Path) -> Any:
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"{path.relative_to(ROOT)} 必须是常规文件（禁止符号链接）")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path.relative_to(ROOT)} JSON 解析失败: {exc}") from exc
+
+
+def check_no_symlinks(plugin_dir: Path) -> list[str]:
+    errs: list[str] = []
+    if plugin_dir.is_symlink():
+        errs.append(f"{plugin_dir.relative_to(ROOT)}: 目录本身不能是符号链接")
+        return errs
+    for item in plugin_dir.rglob("*"):
+        if item.is_symlink():
+            errs.append(f"{item.relative_to(ROOT)}: 禁止包含符号链接")
+    return errs
+
+
+def is_safe_relative(rel_path: str) -> bool:
+    if not rel_path or rel_path.startswith("/") or rel_path.startswith("\\"):
+        return False
+    parts = Path(rel_path).parts
+    return ".." not in parts
+
+
+def validate_manifest(plugin_dir: Path, manifest: dict[str, Any], allow_reserved: bool, check_local_ui: bool) -> list[str]:
+    errs: list[str] = []
+    rel = plugin_dir.relative_to(ROOT)
+
+    if manifest.get("schemaVersion") != 1:
+        errs.append(f"{rel}/manifest.json: schemaVersion 必须为 1")
+
+    pid = manifest.get("id", "")
+    if not isinstance(pid, str) or not PLUGIN_ID_RE.match(pid):
+        errs.append(f"{rel}/manifest.json: id {pid!r} 必须匹配 {PLUGIN_ID_RE.pattern}")
+    elif pid != plugin_dir.name:
+        errs.append(f"{rel}/manifest.json: id {pid!r} 与目录名 {plugin_dir.name!r} 不一致")
+
+    if isinstance(pid, str) and not allow_reserved and any(pid.startswith(p) for p in RESERVED_PREFIXES):
+        errs.append(f"{rel}/manifest.json: id {pid!r} 禁止使用官方保留前缀 {RESERVED_PREFIXES}")
+
+    ver = manifest.get("version")
+    if ver is not None and (not isinstance(ver, str) or not SEMVER_RE.match(ver)):
+        errs.append(f"{rel}/manifest.json: version {ver!r} 必须为合法语义化版本号")
+
+    runtime = manifest.get("runtime")
+    if not isinstance(runtime, dict):
+        errs.append(f"{rel}/manifest.json: 缺少 runtime 对象")
+    else:
+        kind = runtime.get("kind")
+        if kind in ("grpc", "wasm"):
+            entry = runtime.get("entrypoint", "")
+            if not isinstance(entry, str) or not entry.strip():
+                errs.append(f"{rel}/manifest.json: runtime.kind={kind!r} 时必须声明 runtime.entrypoint")
+            elif not is_safe_relative(entry):
+                errs.append(f"{rel}/manifest.json: runtime.entrypoint {entry!r} 必须为安全相对路径")
+        elif kind == "mcp":
+            if not isinstance(runtime.get("mcpServer"), str) or not runtime["mcpServer"].strip():
+                errs.append(f"{rel}/manifest.json: runtime.kind='mcp' 时必须声明 runtime.mcpServer")
+        else:
+            errs.append(f"{rel}/manifest.json: 不支持的 runtime.kind={kind!r}")
+
+        min_proto = runtime.get("minHostProtocol", 1)
+        if not isinstance(min_proto, int) or min_proto < 1 or min_proto > HOST_PROTOCOL_VERSION:
+            errs.append(f"{rel}/manifest.json: runtime.minHostProtocol={min_proto!r} 超出当前支持版本 {HOST_PROTOCOL_VERSION}")
+
+    abilities = manifest.get("abilities")
+    if not isinstance(abilities, dict):
+        errs.append(f"{rel}/manifest.json: 缺少 abilities 对象")
+    else:
+        provides = abilities.get("provides", [])
+        uses = abilities.get("uses", [])
+        if not isinstance(provides, list) or not isinstance(uses, list):
+            errs.append(f"{rel}/manifest.json: abilities.provides 与 uses 必须为数组")
+        else:
+            for ab in provides:
+                if not isinstance(ab, str) or not ABILITY_RE.match(ab):
+                    errs.append(f"{rel}/manifest.json: 非法 provides ability {ab!r}")
+                elif ab in USES_ABILITIES:
+                    errs.append(f"{rel}/manifest.json: {ab!r} 属于 uses 能力，不能放入 provides")
+                elif ab not in PROVIDES_ABILITIES:
+                    errs.append(f"{rel}/manifest.json: 未知 provides ability {ab!r}")
+            for ab in uses:
+                if not isinstance(ab, str) or not ABILITY_RE.match(ab):
+                    errs.append(f"{rel}/manifest.json: 非法 uses ability {ab!r}")
+                elif ab in PROVIDES_ABILITIES:
+                    errs.append(f"{rel}/manifest.json: {ab!r} 属于 provides 能力，不能放入 uses")
+                elif ab not in USES_ABILITIES:
+                    errs.append(f"{rel}/manifest.json: 未知 uses ability {ab!r}")
+
+    right_side = manifest.get("rightSide")
+    if right_side is not None:
+        if not isinstance(right_side, dict):
+            errs.append(f"{rel}/manifest.json: rightSide 必须为对象")
+        else:
+            ui_mode = right_side.get("uiMode")
+            if ui_mode is not None and ui_mode not in ("declarative", "html"):
+                errs.append(f"{rel}/manifest.json: 非法 rightSide.uiMode={ui_mode!r}")
+            if ui_mode == "html":
+                entry_rel = right_side.get("entry") or "./ui/index.html"
+                if not is_safe_relative(entry_rel):
+                    errs.append(f"{rel}/manifest.json: rightSide.entry {entry_rel!r} 必须为安全相对路径")
+                elif check_local_ui:
+                    target = (plugin_dir / entry_rel).resolve()
+                    try:
+                        target.relative_to(plugin_dir.resolve())
+                    except ValueError:
+                        errs.append(f"{rel}/manifest.json: rightSide.entry {entry_rel!r} 逃逸插件目录")
+                    else:
+                        if not target.is_file():
+                            errs.append(f"{rel}/manifest.json: html 入口文件缺失 {entry_rel!r}")
+
+            sheet = right_side.get("sheet")
+            if isinstance(sheet, dict):
+                policy = sheet.get("policy")
+                if policy is not None and policy not in ("locked-compact", "sheet-on-select", "sheet-on-open"):
+                    errs.append(f"{rel}/manifest.json: 非法 rightSide.sheet.policy={policy!r}")
+                ratio = sheet.get("defaultWidthRatio")
+                if ratio is not None:
+                    if not isinstance(ratio, (int, float)) or ratio < MIN_SHEET_RATIO or ratio > MAX_SHEET_RATIO:
+                        errs.append(
+                            f"{rel}/manifest.json: rightSide.sheet.defaultWidthRatio={ratio!r} 必须位于 [{MIN_SHEET_RATIO}, {MAX_SHEET_RATIO}]"
+                        )
+
+    tools = manifest.get("tools", [])
+    if tools is not None:
+        if not isinstance(tools, list):
+            errs.append(f"{rel}/manifest.json: tools 必须为数组")
+        else:
+            for tool in tools:
+                if not isinstance(tool, dict):
+                    errs.append(f"{rel}/manifest.json: tools 元素必须为对象")
+                    continue
+                tname = tool.get("name", "")
+                if not isinstance(tname, str) or not TOOL_NAME_RE.match(tname):
+                    errs.append(f"{rel}/manifest.json: 非法 tool.name={tname!r}")
+                if not isinstance(tool.get("description"), str) or not tool["description"].strip():
+                    errs.append(f"{rel}/manifest.json: tool {tname!r} 缺少 description")
+
+    return errs
+
+
+def validate_listing(
+    plugin_dir: Path,
+    listing: dict[str, Any],
+    manifest: dict[str, Any],
+    expected_channel: str,
+    valid_categories: set[str],
+) -> list[str]:
+    errs: list[str] = []
+    rel = plugin_dir.relative_to(ROOT)
+
+    required_fields = (
+        "schemaVersion",
+        "id",
+        "name",
+        "summary",
+        "channel",
+        "categories",
+        "author",
+        "license",
+        "repository",
+        "verified",
+        "installable",
+        "source",
+        "manifestPath",
+    )
+    for field in required_fields:
+        if field not in listing:
+            errs.append(f"{rel}/listing.json: 缺少必填字段 {field!r}")
+
+    if listing.get("schemaVersion") != 1:
+        errs.append(f"{rel}/listing.json: schemaVersion 必须为 1")
+
+    pid = listing.get("id")
+    if pid != plugin_dir.name or pid != manifest.get("id"):
+        errs.append(f"{rel}/listing.json: id {pid!r} 必须与目录名及 manifest.json 一致")
+
+    channel = listing.get("channel")
+    if channel != expected_channel:
+        errs.append(f"{rel}/listing.json: channel 应为 {expected_channel!r}，实际为 {channel!r}")
+
+    cats = listing.get("categories")
+    if not isinstance(cats, list) or not cats:
+        errs.append(f"{rel}/listing.json: categories 必须为非空数组")
+    else:
+        for c in cats:
+            if c not in valid_categories:
+                errs.append(f"{rel}/listing.json: 未知分类 {c!r}")
+
+    platforms = listing.get("platforms")
+    if platforms is not None:
+        if not isinstance(platforms, list) or any(p not in VALID_PLATFORMS for p in platforms):
+            errs.append(f"{rel}/listing.json: platforms 包含非法值 {platforms!r}")
+
+    repo = listing.get("repository", "")
+    if not isinstance(repo, str) or not repo.startswith("https://"):
+        errs.append(f"{rel}/listing.json: repository 必须为 https:// 链接")
+
+    if listing.get("manifestPath") != "./manifest.json":
+        errs.append(f"{rel}/listing.json: manifestPath 必须固定为 './manifest.json'")
+
+    source = listing.get("source")
+    if not isinstance(source, dict):
+        errs.append(f"{rel}/listing.json: source 必须为对象")
+    else:
+        stype = source.get("type")
+        if expected_channel == "builtin":
+            if stype != "builtin" or listing.get("installable") is not False:
+                errs.append(f"{rel}/listing.json: builtin 通道必须设置 source.type='builtin' 且 installable=false")
+        elif expected_channel == "official":
+            if stype not in ("monorepo", "external"):
+                errs.append(f"{rel}/listing.json: official 通道 source.type 必须为 monorepo 或 external")
+        elif expected_channel == "community":
+            if stype not in ("external", "monorepo"):
+                errs.append(f"{rel}/listing.json: community 通道 source.type 必须为 external 或 monorepo")
+            if listing.get("verified") is True:
+                # 社区插件默认 verified=false，除非官方人工审计后显式置 true
+                pass
+
+    return errs
+
+
+def discover_plugin_dirs() -> list[tuple[str, Path]]:
+    discovered: list[tuple[str, Path]] = []
+
+    builtin_root = ROOT / "official" / "builtin-catalog"
+    if builtin_root.is_dir():
+        for child in sorted(builtin_root.iterdir()):
+            if child.is_dir() and not child.name.startswith("."):
+                discovered.append(("builtin", child))
+
+    official_root = ROOT / "official"
+    if official_root.is_dir():
+        for child in sorted(official_root.iterdir()):
+            if child.is_dir() and not child.name.startswith(".") and child.name != "builtin-catalog":
+                discovered.append(("official", child))
+
+    community_root = ROOT / "community"
+    if community_root.is_dir():
+        for child in sorted(community_root.iterdir()):
+            if child.is_dir() and not child.name.startswith("."):
+                discovered.append(("community", child))
+
+    return discovered
+
+
+def collect_and_validate() -> tuple[list[dict[str, Any]], list[str]]:
+    errors: list[str] = []
+    entries: list[dict[str, Any]] = []
+    seen_ids: dict[str, Path] = {}
+
+    categories_data = load_json(ROOT / "registry" / "categories.json")
+    valid_categories = {c["id"] for c in categories_data.get("categories", [])}
+
+    for expected_channel, plugin_dir in discover_plugin_dirs():
+        rel = plugin_dir.relative_to(ROOT)
+        errors.extend(check_no_symlinks(plugin_dir))
+
+        readme_path = plugin_dir / "README.md"
+        if not readme_path.is_file():
+            errors.append(f"{rel}: 缺少 README.md")
+
+        try:
+            listing = load_json(plugin_dir / "listing.json")
+            manifest = load_json(plugin_dir / "manifest.json")
+        except ValueError as exc:
+            errors.append(str(exc))
+            continue
+
+        allow_reserved = expected_channel == "builtin"
+        check_local_ui = listing.get("source", {}).get("type") == "monorepo"
+
+        errors.extend(validate_manifest(plugin_dir, manifest, allow_reserved=allow_reserved, check_local_ui=check_local_ui))
+        errors.extend(validate_listing(plugin_dir, listing, manifest, expected_channel, valid_categories))
+
+        pid = listing.get("id", "")
+        if pid in seen_ids:
+            errors.append(f"重复的插件 ID {pid!r}: {seen_ids[pid].relative_to(ROOT)} 与 {rel}")
+        else:
+            seen_ids[pid] = plugin_dir
+
+        manifest_raw = (plugin_dir / "manifest.json").read_bytes()
+        manifest_sha256 = hashlib.sha256(manifest_raw).hexdigest()
+
+        entries.append(
+            {
+                "id": pid,
+                "name": listing.get("name"),
+                "summary": listing.get("summary"),
+                "version": manifest.get("version", "0.1.0"),
+                "channel": listing.get("channel"),
+                "verified": listing.get("verified"),
+                "installable": listing.get("installable"),
+                "categories": listing.get("categories", []),
+                "tags": listing.get("tags", []),
+                "runtimeKind": manifest.get("runtime", {}).get("kind"),
+                "abilities": manifest.get("abilities", {}),
+                "permissions": manifest.get("permissions", []),
+                "platforms": listing.get("platforms", ["any"]),
+                "author": listing.get("author"),
+                "license": listing.get("license"),
+                "repository": listing.get("repository"),
+                "homepage": listing.get("homepage"),
+                "source": listing.get("source"),
+                "entryPath": rel.as_posix(),
+                "manifestSha256": manifest_sha256,
+            }
+        )
+
+    channel_rank = {"builtin": 0, "official": 1, "community": 2}
+    entries.sort(key=lambda item: (channel_rank.get(item["channel"], 9), item["id"]))
+    return entries, errors
+
+
+def build_index_document(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    categories_data = load_json(ROOT / "registry" / "categories.json")
+    counts = {"builtin": 0, "official": 0, "community": 0}
+    for item in entries:
+        ch = item.get("channel", "")
+        if ch in counts:
+            counts[ch] += 1
+
+    return {
+        "schemaVersion": 1,
+        "registry": "VerdorPlugins",
+        "homepage": "https://github.com/VerdorAI/VerdorPlugins",
+        "stats": {
+            "total": len(entries),
+            **counts,
+        },
+        "categories": categories_data.get("categories", []),
+        "plugins": entries,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="VerdorPlugins registry validator and index builder")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("validate", help="Validate all plugin listings and manifests")
+    build_parser = sub.add_parser("build", help="Generate registry/index.json")
+    build_parser.add_argument("--check", action="store_true", help="Fail if registry/index.json is out of date")
+
+    args = parser.parse_args()
+    entries, errors = collect_and_validate()
+    if errors:
+        print("校验失败，发现以下问题：", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+
+    if args.cmd == "validate":
+        print(f"校验通过：共核验 {len(entries)} 个插件条目（builtin/official/community）。")
+        return 0
+
+    index_path = ROOT / "registry" / "index.json"
+    rendered = json.dumps(build_index_document(entries), ensure_ascii=False, indent=2) + "\n"
+
+    if args.check:
+        if not index_path.is_file() or index_path.read_text(encoding="utf-8") != rendered:
+            print("registry/index.json 不是最新状态，请执行 `make build-index` 更新。", file=sys.stderr)
+            return 1
+        print(f"索引一致性检查通过（共 {len(entries)} 条插件）。")
+        return 0
+
+    index_path.write_text(rendered, encoding="utf-8")
+    print(f"已生成 {index_path.relative_to(ROOT)}（共 {len(entries)} 条插件）。")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

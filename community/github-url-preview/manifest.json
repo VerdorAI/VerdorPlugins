@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "github-url-preview",
+  "displayName": "开源仓库链接卡片增强",
+  "version": "0.1.0",
+  "description": "单文件 WASM 沙箱插件，解析 GitHub 仓库与 crates.io 包链接为 LinkCard 预览卡片。",
+  "runtime": {
+    "kind": "wasm",
+    "entrypoint": "./wasm/plugin.wasm",
+    "keepAlive": false,
+    "minHostProtocol": 1
+  },
+  "abilities": {
+    "provides": ["link.card@v1"],
+    "uses": ["host.http@v1"]
+  },
+  "permissions": [
+    "network:api.github.com",
+    "network:crates.io"
+  ],
+  "links": [
+    {
+      "id": "github-repo",
+      "patterns": ["https://github.com/{owner}/{repo}"],
+      "icon": "GitBranch"
+    },
+    {
+      "id": "crates-package",
+      "patterns": ["https://crates.io/crates/{crate}"],
+      "icon": "Package"
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "id": "github-bridge",
+  "displayName": "GitHub 协同桥",
+  "version": "0.1.0",
+  "description": "连接 GitHub 仓库 Issue / Pull Request 与 CI 检查状态，提供 LinkCard 解析、看板摘要行与受审批控制的 AI 工具。",
+  "runtime": {
+    "kind": "grpc",
+    "entrypoint": "./bin/plugin-server",
+    "keepAlive": false,
+    "minHostProtocol": 1
+  },
+  "abilities": {
+    "provides": [
+      "ai.tools@v1",
+      "ui.right_side@v1",
+      "ui.sdui@v1",
+      "link.card@v1",
+      "board.status@v1"
+    ],
+    "uses": [
+      "host.http@v1",
+      "host.secret@v1",
+      "host.ui_effect@v1"
+    ]
+  },
+  "permissions": [
+    "network:api.github.com",
+    "secret:github_token",
+    "ui:open_tab"
+  ],
+  "links": [
+    {
+      "id": "github-issue-or-pr",
+      "patterns": [
+        "https://github.com/{owner}/{repo}/issues/{number}",
+        "https://github.com/{owner}/{repo}/pull/{number}"
+      ],
+      "icon": "GitPullRequest"
+    }
+  ],
+  "rightSide": {
+    "register": true,
+    "title": "GitHub",
+    "icon": "GitPullRequest",
+    "uiMode": "declarative",
+    "sheet": {
+      "enabled": true,
+      "policy": "sheet-on-select",
+      "defaultWidthRatio": 0.70
+    },
+    "mobileFallback": "declarative",
+    "tuiFallback": "declarative"
+  },
+  "tools": [
+    {
+      "name": "get_pull_request",
+      "description": "获取指定 GitHub 仓库 Pull Request 的标题、状态与检查结果",
+      "requiresApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": { "type": "string" },
+          "repo": { "type": "string" },
+          "number": { "type": "integer" }
+        },
+        "required": ["owner", "repo", "number"]
+      }
+    },
+    {
+      "name": "comment_issue",
+      "description": "向指定 GitHub Issue 或 Pull Request 发表评论（须人工审批）",
+      "requiresApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": { "type": "string" },
+          "repo": { "type": "string" },
+          "number": { "type": "integer" },
+          "body": { "type": "string" }
+        },
+        "required": ["owner", "repo", "number", "body"]
+      }
+    }
+  ]
+}

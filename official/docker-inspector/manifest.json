@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "docker-inspector",
+  "displayName": "Docker 容器巡检",
+  "version": "0.1.0",
+  "description": "检测本机 Docker 容器运行态并向 AI、SDUI 面板、RustTUI 与实况看板提供只读巡检及受控启停能力。",
+  "runtime": {
+    "kind": "grpc",
+    "entrypoint": "./bin/plugin-server",
+    "keepAlive": false,
+    "minHostProtocol": 1
+  },
+  "abilities": {
+    "provides": [
+      "ai.tools@v1",
+      "ui.right_side@v1",
+      "ui.sdui@v1",
+      "ui.tui_canvas@v1",
+      "board.status@v1"
+    ],
+    "uses": [
+      "host.ui_effect@v1"
+    ]
+  },
+  "permissions": [
+    "ui:open_tab"
+  ],
+  "rightSide": {
+    "register": true,
+    "title": "Docker",
+    "icon": "Container",
+    "uiMode": "declarative",
+    "sheet": {
+      "enabled": true,
+      "policy": "sheet-on-select",
+      "defaultWidthRatio": 0.68
+    },
+    "mobileFallback": "declarative",
+    "tuiFallback": "declarative"
+  },
+  "tools": [
+    {
+      "name": "list_containers",
+      "description": "列举本机 Docker 容器状态、镜像与端口映射",
+      "requiresApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "all": { "type": "boolean" }
+        }
+      }
+    },
+    {
+      "name": "restart_container",
+      "description": "重启指定 Docker 容器（须人工审批）",
+      "requiresApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "container": { "type": "string" }
+        },
+        "required": ["container"]
+      }
+    }
+  ]
+}

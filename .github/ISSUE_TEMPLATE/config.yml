@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 报告恶意插件或安全漏洞（私密披露）
+    url: https://github.com/VerdorAI/VerdorPlugins/security/advisories/new
+    about: 若发现凭据窃取、SSRF、路径逃逸或供应链风险，请通过私密安全通道报告。
+  - name: 提交 Pull Request 上架社区插件
+    url: https://github.com/VerdorAI/VerdorPlugins/blob/master/CONTRIBUTING.md
+    about: 上架社区插件请按 CONTRIBUTING.md 直接向 community/<plugin-id>/ 提交 Pull Request。

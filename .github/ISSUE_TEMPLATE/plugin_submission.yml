@@ -1,0 +1,37 @@
+name: 插件上架预审 / 咨询
+description: 登记社区插件前的方案咨询、Ability 能力核对或审核跟进
+title: "[Plugin]: "
+labels: ["plugin-submission"]
+body:
+  - type: input
+    id: plugin_id
+    attributes:
+      label: 插件 ID
+      description: 须符合 ^[a-z][a-z0-9-]{1,47}$，禁止使用 verdor- / core- / builtin- / system-
+      placeholder: my-awesome-plugin
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime_kind
+    attributes:
+      label: 运行时形态
+      options:
+        - wasm (wazero 同进程沙箱)
+        - grpc (go-grpc-plugins 独立子进程)
+        - mcp (MCP 协议适配器)
+    validations:
+      required: true
+  - type: input
+    id: repository
+    attributes:
+      label: 开源仓库地址
+      placeholder: https://github.com/your-name/my-awesome-plugin
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: 功能简介与申请的 Ability / 权限说明
+      description: 请列出所需 provides / uses 能力及对应 network:* / secret:* 最小权限清单
+    validations:
+      required: true

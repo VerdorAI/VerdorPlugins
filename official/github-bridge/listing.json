@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "github-bridge",
+  "name": "GitHub 协同桥",
+  "summary": "官方 GitHub Issue / PR / CI 状态看板、链接卡片预览与受控 AI 操作集成",
+  "channel": "official",
+  "categories": ["developer-tools"],
+  "tags": ["github", "git", "pr", "ci", "link-card", "board"],
+  "author": {
+    "name": "VerdorAI Official",
+    "github": "VerdorAI",
+    "url": "https://verdor.dev"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/VerdorAI/VerdorPlugins",
+  "homepage": "https://verdor.dev",
+  "verified": true,
+  "installable": true,
+  "minDaemonVersion": "0.1.0",
+  "platforms": [
+    "darwin/arm64",
+    "darwin/amd64",
+    "linux/amd64",
+    "linux/arm64",
+    "windows/amd64"
+  ],
+  "source": {
+    "type": "monorepo",
+    "path": "official/github-bridge"
+  },
+  "manifestPath": "./manifest.json"
+}

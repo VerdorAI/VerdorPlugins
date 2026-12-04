@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "verdor-browser",
+  "name": "宿主机共享浏览器",
+  "summary": "官方内置 CDP / Playwright 同屏协同浏览器，零原生穿透遮挡并支持四档会话持久化隔离",
+  "channel": "builtin",
+  "categories": ["builtin", "developer-tools"],
+  "tags": ["browser", "cdp", "playwright", "builtin", "reserved"],
+  "author": {
+    "name": "VerdorAI Official",
+    "github": "VerdorAI",
+    "url": "https://verdor.dev"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/VerdorAI/Verdor",
+  "homepage": "https://verdor.dev",
+  "verified": true,
+  "installable": false,
+  "minDaemonVersion": "0.1.0",
+  "platforms": [
+    "darwin/arm64",
+    "darwin/amd64",
+    "linux/amd64",
+    "linux/arm64",
+    "windows/amd64"
+  ],
+  "source": {
+    "type": "builtin",
+    "note": "通过 VerdorDaemon 内部 Broker.RegisterBuiltin 保留通道随守护进程内置提供，不对第三方开放注册或覆盖"
+  },
+  "manifestPath": "./manifest.json"
+}

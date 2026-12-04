@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "verdor-browser",
+  "displayName": "宿主机共享浏览器",
+  "version": "0.1.0",
+  "description": "Verdor 官方内置宿主机共享浏览器（CDP / Playwright），支持桌面端、Web 端与移动端零穿透同屏协同及四档持久化策略。",
+  "runtime": {
+    "kind": "grpc",
+    "entrypoint": "./builtin",
+    "keepAlive": true,
+    "minHostProtocol": 1
+  },
+  "abilities": {
+    "provides": [
+      "ai.tools@v1",
+      "ui.right_side@v1",
+      "ui.sdui@v1",
+      "board.status@v1"
+    ],
+    "uses": [
+      "host.ui_effect@v1"
+    ]
+  },
+  "permissions": [
+    "ui:open_tab"
+  ],
+  "rightSide": {
+    "register": true,
+    "title": "共享浏览器",
+    "icon": "Globe",
+    "uiMode": "declarative",
+    "sheet": {
+      "enabled": true,
+      "policy": "sheet-on-open",
+      "defaultWidthRatio": 0.75
+    },
+    "mobileFallback": "declarative",
+    "tuiFallback": "declarative"
+  },
+  "tools": [
+    {
+      "name": "navigate",
+      "description": "导航宿主机共享浏览器至指定 URL 并返回页面摘要",
+      "requiresApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string" }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "snapshot_dom",
+      "description": "读取当前共享浏览器页面可访问性快照与 Console 摘要",
+      "requiresApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}

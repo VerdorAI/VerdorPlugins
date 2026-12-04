@@ -1,0 +1,19 @@
+name: 插件缺陷或下架报告
+description: 反馈已登记插件的兼容性问题、异常崩溃或非安全类下架请求
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: plugin_id
+    attributes:
+      label: 涉及插件 ID
+      placeholder: github-bridge
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: 复现步骤与现象描述
+      description: 粘贴日志前请务必移除个人凭据与内网地址
+    validations:
+      required: true

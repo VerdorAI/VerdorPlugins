@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "categories": [
+    {
+      "id": "builtin",
+      "title": "官方内置能力",
+      "description": "VerdorDaemon 内置保留通道（verdor-*），仅供目录说明展示"
+    },
+    {
+      "id": "template",
+      "title": "官方参考模板",
+      "description": "面向插件开发者的 gRPC 与 WASM 参考示例实现"
+    },
+    {
+      "id": "developer-tools",
+      "title": "开发协同",
+      "description": "代码托管、CI/PR 状态、链接预览与研发工程工具"
+    },
+    {
+      "id": "productivity",
+      "title": "效率与知识",
+      "description": "项目管理看板、任务追踪与笔记知识库联动"
+    },
+    {
+      "id": "devops",
+      "title": "容器与运维",
+      "description": "本地容器、服务状态与基础设施巡检"
+    },
+    {
+      "id": "database",
+      "title": "数据库",
+      "description": "只读数据探索、Schema 查询与连接桥接"
+    },
+    {
+      "id": "mcp",
+      "title": "MCP 适配",
+      "description": "通过 Verdor MCP 适配器复用的标准协议扩展"
+    },
+    {
+      "id": "sandbox",
+      "title": "零信任沙箱",
+      "description": "基于 wazero 单文件 WASM 编译的跨平台零信任插件"
+    }
+  ]
+}

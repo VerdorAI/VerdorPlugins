@@ -1,0 +1,33 @@
+name: Validate VerdorPlugins Registry
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
+      - name: Validate plugin listings and manifests
+        run: make validate
+
+      - name: Check registry/index.json is up to date
+        run: make check-index
+
+      - name: Build official WASM reference plugin
+        run: make build-wasm

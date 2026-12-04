@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-wasm-plugin",
+  "name": "Verdor Demo Sandbox (WASM)",
+  "summary": "官方单文件 wasip1/wasm 零信任沙箱参考模板，同进程线性内存通信与受控宿主 HTTP 白名单代理",
+  "channel": "official",
+  "categories": ["template", "sandbox"],
+  "tags": ["wasm", "wazero", "sandbox", "template", "zero-trust"],
+  "author": {
+    "name": "VerdorAI Official",
+    "github": "VerdorAI",
+    "url": "https://verdor.dev"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/VerdorAI/VerdorPlugins",
+  "homepage": "https://verdor.dev",
+  "verified": true,
+  "installable": true,
+  "minDaemonVersion": "0.1.0",
+  "platforms": ["any"],
+  "source": {
+    "type": "monorepo",
+    "path": "official/demo-wasm-plugin"
+  },
+  "manifestPath": "./manifest.json"
+}

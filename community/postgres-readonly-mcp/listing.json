@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "postgres-readonly-mcp",
+  "name": "PostgreSQL 只读查询助手",
+  "summary": "社区 MCP 适配器包装示例，安全暴露表结构查看与只读 SELECT 查询工具",
+  "channel": "community",
+  "categories": ["mcp", "database"],
+  "tags": ["postgres", "sql", "mcp", "readonly", "community-example"],
+  "author": {
+    "name": "Verdor Community Examples",
+    "github": "VerdorAI",
+    "url": "https://github.com/VerdorAI/VerdorPlugins"
+  },
+  "license": "Apache-2.0",
+  "repository": "https://github.com/VerdorAI/VerdorPlugins",
+  "homepage": "https://verdor.dev",
+  "verified": false,
+  "installable": true,
+  "minDaemonVersion": "0.1.0",
+  "platforms": ["any"],
+  "source": {
+    "type": "external",
+    "releaseUrl": "https://github.com/VerdorAI/VerdorPlugins/releases",
+    "ref": "v0.1.0"
+  },
+  "manifestPath": "./manifest.json"
+}

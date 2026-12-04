@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "github-url-preview",
+  "name": "开源仓库链接卡片增强",
+  "summary": "社区 WASM 沙箱链接预览插件，为 GitHub / GitLab / crates.io 链接生成紧凑悬停卡片（参考示例）",
+  "channel": "community",
+  "categories": ["sandbox", "developer-tools"],
+  "tags": ["wasm", "link-card", "github", "crates", "community-example"],
+  "author": {
+    "name": "Verdor Community Examples",
+    "github": "VerdorAI",
+    "url": "https://github.com/VerdorAI/VerdorPlugins"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/VerdorAI/VerdorPlugins",
+  "homepage": "https://verdor.dev",
+  "verified": false,
+  "installable": true,
+  "minDaemonVersion": "0.1.0",
+  "platforms": ["any"],
+  "source": {
+    "type": "external",
+    "releaseUrl": "https://github.com/VerdorAI/VerdorPlugins/releases",
+    "ref": "v0.1.0"
+  },
+  "manifestPath": "./manifest.json"
+}

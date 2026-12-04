@@ -1,0 +1,13 @@
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+Thumbs.db
+go.work
+go.work.sum
+dist/
+build/
+**/bin/
+**/wasm/
+!**/README.md

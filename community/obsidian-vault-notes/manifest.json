@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "id": "obsidian-vault-notes",
+  "displayName": "Obsidian 笔记库协同",
+  "version": "0.1.0",
+  "description": "检索并引用本地 Obsidian Vault Markdown 笔记，提供声明式 Right Side 侧栏面板与双向引用回填。",
+  "runtime": {
+    "kind": "grpc",
+    "entrypoint": "./bin/plugin-server",
+    "keepAlive": false,
+    "minHostProtocol": 1
+  },
+  "abilities": {
+    "provides": [
+      "ai.tools@v1",
+      "ui.right_side@v1",
+      "ui.sdui@v1",
+      "link.card@v1"
+    ],
+    "uses": [
+      "host.session@v1",
+      "host.ui_effect@v1"
+    ]
+  },
+  "permissions": [
+    "session:send",
+    "ui:open_tab"
+  ],
+  "links": [
+    {
+      "id": "obsidian-uri",
+      "patterns": ["obsidian://open?vault={vault}&file={file}"],
+      "icon": "BookOpen"
+    }
+  ],
+  "rightSide": {
+    "register": true,
+    "title": "笔记库",
+    "icon": "BookOpen",
+    "uiMode": "declarative",
+    "sheet": {
+      "enabled": true,
+      "policy": "sheet-on-select",
+      "defaultWidthRatio": 0.60
+    },
+    "mobileFallback": "declarative",
+    "tuiFallback": "declarative"
+  },
+  "tools": [
+    {
+      "name": "search_notes",
+      "description": "按关键词检索指定 Obsidian Vault 内的 Markdown 笔记摘要",
+      "requiresApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string" }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "append_daily_note",
+      "description": "向今日日记追加记录条目（须人工审批）",
+      "requiresApproval": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "content": { "type": "string" }
+        },
+        "required": ["content"]
+      }
+    }
+  ]
+}

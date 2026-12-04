@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verdor.dev/schemas/manifest.v1.schema.json",
+  "title": "Verdor Plugin Manifest",
+  "description": "Aligns with VerdorDaemon internal/plugin/manifest.go and spec/0005.",
+  "type": "object",
+  "required": ["schemaVersion", "id", "runtime", "abilities"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,47}$"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+    },
+    "description": {
+      "type": "string"
+    },
+    "runtime": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["grpc", "wasm", "mcp"]
+        },
+        "entrypoint": {
+          "type": "string"
+        },
+        "mcpServer": {
+          "type": "string"
+        },
+        "keepAlive": {
+          "type": "boolean"
+        },
+        "minHostProtocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "abilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provides": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "ai.tools@v1",
+              "ui.right_side@v1",
+              "ui.sdui@v1",
+              "ui.iframe@v1",
+              "ui.tui_canvas@v1",
+              "link.card@v1",
+              "board.status@v1"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "host.http@v1",
+              "host.secret@v1",
+              "host.session@v1",
+              "host.ui_effect@v1"
+            ]
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "patterns"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "patterns": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "icon": { "type": "string" }
+        }
+      }
+    },
+    "rightSide": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "register": { "type": "boolean" },
+        "title": { "type": "string" },
+        "icon": { "type": "string" },
+        "uiMode": { "type": "string", "enum": ["declarative", "html"] },
+        "entry": { "type": "string" },
+        "sheet": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "policy": {
+              "type": "string",
+              "enum": ["locked-compact", "sheet-on-select", "sheet-on-open"]
+            },
+            "defaultWidthRatio": {
+              "type": "number",
+              "minimum": 0.45,
+              "maximum": 0.8
+            }
+          }
+        },
+        "mobileFallback": { "type": "string" },
+        "tuiFallback": { "type": "string" }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "description": { "type": "string", "minLength": 1 },
+          "requiresApproval": { "type": "boolean" },
+          "inputSchema": { "type": "object" }
+        }
+      }
+    }
+  }
+}

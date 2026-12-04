@@ -1,0 +1,613 @@
+{
+  "schemaVersion": 1,
+  "registry": "VerdorPlugins",
+  "homepage": "https://github.com/VerdorAI/VerdorPlugins",
+  "stats": {
+    "total": 10,
+    "builtin": 1,
+    "official": 6,
+    "community": 3
+  },
+  "categories": [
+    {
+      "id": "builtin",
+      "title": "官方内置能力",
+      "description": "VerdorDaemon 内置保留通道（verdor-*），仅供目录说明展示"
+    },
+    {
+      "id": "template",
+      "title": "官方参考模板",
+      "description": "面向插件开发者的 gRPC 与 WASM 参考示例实现"
+    },
+    {
+      "id": "developer-tools",
+      "title": "开发协同",
+      "description": "代码托管、CI/PR 状态、链接预览与研发工程工具"
+    },
+    {
+      "id": "productivity",
+      "title": "效率与知识",
+      "description": "项目管理看板、任务追踪与笔记知识库联动"
+    },
+    {
+      "id": "devops",
+      "title": "容器与运维",
+      "description": "本地容器、服务状态与基础设施巡检"
+    },
+    {
+      "id": "database",
+      "title": "数据库",
+      "description": "只读数据探索、Schema 查询与连接桥接"
+    },
+    {
+      "id": "mcp",
+      "title": "MCP 适配",
+      "description": "通过 Verdor MCP 适配器复用的标准协议扩展"
+    },
+    {
+      "id": "sandbox",
+      "title": "零信任沙箱",
+      "description": "基于 wazero 单文件 WASM 编译的跨平台零信任插件"
+    }
+  ],
+  "plugins": [
+    {
+      "id": "verdor-browser",
+      "name": "宿主机共享浏览器",
+      "summary": "官方内置 CDP / Playwright 同屏协同浏览器，零原生穿透遮挡并支持四档会话持久化隔离",
+      "version": "0.1.0",
+      "channel": "builtin",
+      "verified": true,
+      "installable": false,
+      "categories": [
+        "builtin",
+        "developer-tools"
+      ],
+      "tags": [
+        "browser",
+        "cdp",
+        "playwright",
+        "builtin",
+        "reserved"
+      ],
+      "runtimeKind": "grpc",
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "board.status@v1"
+        ],
+        "uses": [
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "ui:open_tab"
+      ],
+      "platforms": [
+        "darwin/arm64",
+        "darwin/amd64",
+        "linux/amd64",
+        "linux/arm64",
+        "windows/amd64"
+      ],
+      "author": {
+        "name": "VerdorAI Official",
+        "github": "VerdorAI",
+        "url": "https://verdor.dev"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/VerdorAI/Verdor",
+      "homepage": "https://verdor.dev",
+      "source": {
+        "type": "builtin",
+        "note": "通过 VerdorDaemon 内部 Broker.RegisterBuiltin 保留通道随守护进程内置提供，不对第三方开放注册或覆盖"
+      },
+      "entryPath": "official/builtin-catalog/verdor-browser",
+      "manifestSha256": "43b7c282844185ebb4e1288db059c17d6447472475db23f50e35f2b7f38a772b"
+    },
+    {
+      "id": "demo-grpc-plugin",
+      "name": "Verdor Demo Workbench (gRPC)",
+      "summary": "官方全能力 go-grpc-plugins 参考模板，覆盖 7 项 provides 能力、SDUI 缓存协商与沙箱 iframe 主题联动",
+      "version": "0.1.0",
+      "channel": "official",
+      "verified": true,
+      "installable": true,
+      "categories": [
+        "template",
+        "developer-tools"
+      ],
+      "tags": [
+        "grpc",
+        "template",
+        "sdui",
+        "iframe",
+        "tui",
+        "link-card"
+      ],
+      "runtimeKind": "grpc",
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "ui.iframe@v1",
+          "ui.tui_canvas@v1",
+          "link.card@v1",
+          "board.status@v1"
+        ],
+        "uses": [
+          "host.secret@v1",
+          "host.session@v1",
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "secret:demo_api_token",
+        "session:send",
+        "ui:open_tab"
+      ],
+      "platforms": [
+        "darwin/arm64",
+        "darwin/amd64",
+        "linux/amd64",
+        "linux/arm64",
+        "windows/amd64"
+      ],
+      "author": {
+        "name": "VerdorAI Official",
+        "github": "VerdorAI",
+        "url": "https://verdor.dev"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "homepage": "https://verdor.dev",
+      "source": {
+        "type": "monorepo",
+        "path": "official/demo-grpc-plugin"
+      },
+      "entryPath": "official/demo-grpc-plugin",
+      "manifestSha256": "ef88da28e13d044e08e17f85db86ccd16d31f47e6df35d29fd3741f63c57cce0"
+    },
+    {
+      "id": "demo-wasm-plugin",
+      "name": "Verdor Demo Sandbox (WASM)",
+      "summary": "官方单文件 wasip1/wasm 零信任沙箱参考模板，同进程线性内存通信与受控宿主 HTTP 白名单代理",
+      "version": "0.1.0",
+      "channel": "official",
+      "verified": true,
+      "installable": true,
+      "categories": [
+        "template",
+        "sandbox"
+      ],
+      "tags": [
+        "wasm",
+        "wazero",
+        "sandbox",
+        "template",
+        "zero-trust"
+      ],
+      "runtimeKind": "wasm",
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "link.card@v1"
+        ],
+        "uses": [
+          "host.http@v1",
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "network:example.com"
+      ],
+      "platforms": [
+        "any"
+      ],
+      "author": {
+        "name": "VerdorAI Official",
+        "github": "VerdorAI",
+        "url": "https://verdor.dev"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "homepage": "https://verdor.dev",
+      "source": {
+        "type": "monorepo",
+        "path": "official/demo-wasm-plugin"
+      },
+      "entryPath": "official/demo-wasm-plugin",
+      "manifestSha256": "44bea4eaaff7da85bb18ebab314d3353e563ee375019d7528e3c337be81e0ca5"
+    },
+    {
+      "id": "docker-inspector",
+      "name": "Docker 容器巡检",
+      "summary": "官方本地 Docker 容器状态、日志巡检与 RustTUI 终端画布看板插件",
+      "version": "0.1.0",
+      "channel": "official",
+      "verified": true,
+      "installable": true,
+      "categories": [
+        "devops",
+        "developer-tools"
+      ],
+      "tags": [
+        "docker",
+        "containers",
+        "logs",
+        "tui",
+        "board"
+      ],
+      "runtimeKind": "grpc",
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "ui.tui_canvas@v1",
+          "board.status@v1"
+        ],
+        "uses": [
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "ui:open_tab"
+      ],
+      "platforms": [
+        "darwin/arm64",
+        "darwin/amd64",
+        "linux/amd64",
+        "linux/arm64",
+        "windows/amd64"
+      ],
+      "author": {
+        "name": "VerdorAI Official",
+        "github": "VerdorAI",
+        "url": "https://verdor.dev"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "homepage": "https://verdor.dev",
+      "source": {
+        "type": "monorepo",
+        "path": "official/docker-inspector"
+      },
+      "entryPath": "official/docker-inspector",
+      "manifestSha256": "4cf3539c0e423d4514ce69d4fc1386ff1e6cbcbab542da8389f12ad8bb190a5e"
+    },
+    {
+      "id": "github-bridge",
+      "name": "GitHub 协同桥",
+      "summary": "官方 GitHub Issue / PR / CI 状态看板、链接卡片预览与受控 AI 操作集成",
+      "version": "0.1.0",
+      "channel": "official",
+      "verified": true,
+      "installable": true,
+      "categories": [
+        "developer-tools"
+      ],
+      "tags": [
+        "github",
+        "git",
+        "pr",
+        "ci",
+        "link-card",
+        "board"
+      ],
+      "runtimeKind": "grpc",
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "link.card@v1",
+          "board.status@v1"
+        ],
+        "uses": [
+          "host.http@v1",
+          "host.secret@v1",
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "network:api.github.com",
+        "secret:github_token",
+        "ui:open_tab"
+      ],
+      "platforms": [
+        "darwin/arm64",
+        "darwin/amd64",
+        "linux/amd64",
+        "linux/arm64",
+        "windows/amd64"
+      ],
+      "author": {
+        "name": "VerdorAI Official",
+        "github": "VerdorAI",
+        "url": "https://verdor.dev"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "homepage": "https://verdor.dev",
+      "source": {
+        "type": "monorepo",
+        "path": "official/github-bridge"
+      },
+      "entryPath": "official/github-bridge",
+      "manifestSha256": "939be10f6686595c97b5c4c0676a2134cd04154f18eaf9ee8973d5fe8316bf58"
+    },
+    {
+      "id": "linear-workbench",
+      "name": "Linear 工作台",
+      "summary": "官方 Linear Issue 协同工作台，支持 Right Side 沙盒工作区、SDUI 降级、LinkCard 卡片与状态流转",
+      "version": "0.1.0",
+      "channel": "official",
+      "verified": true,
+      "installable": true,
+      "categories": [
+        "productivity"
+      ],
+      "tags": [
+        "linear",
+        "issues",
+        "kanban",
+        "sdui",
+        "iframe",
+        "link-card"
+      ],
+      "runtimeKind": "grpc",
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "ui.iframe@v1",
+          "link.card@v1"
+        ],
+        "uses": [
+          "host.http@v1",
+          "host.secret@v1",
+          "host.session@v1",
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "network:api.linear.app",
+        "secret:linear_api_key",
+        "session:send",
+        "ui:open_tab"
+      ],
+      "platforms": [
+        "darwin/arm64",
+        "darwin/amd64",
+        "linux/amd64",
+        "linux/arm64",
+        "windows/amd64"
+      ],
+      "author": {
+        "name": "VerdorAI Official",
+        "github": "VerdorAI",
+        "url": "https://verdor.dev"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "homepage": "https://verdor.dev",
+      "source": {
+        "type": "monorepo",
+        "path": "official/linear-workbench"
+      },
+      "entryPath": "official/linear-workbench",
+      "manifestSha256": "cc697ac49be440be43da4c47cb7ed046a5fcf3076e024f3b8057ce501ab1b243"
+    },
+    {
+      "id": "mcp-filesystem",
+      "name": "受控工作区 MCP 桥接",
+      "summary": "官方 MCP 适配器示例插件，通过 VerdorDaemon McpAdapter 复用标准 filesystem MCP Server",
+      "version": "0.1.0",
+      "channel": "official",
+      "verified": true,
+      "installable": true,
+      "categories": [
+        "mcp",
+        "developer-tools"
+      ],
+      "tags": [
+        "mcp",
+        "filesystem",
+        "bridge",
+        "adapter"
+      ],
+      "runtimeKind": "mcp",
+      "abilities": {
+        "provides": [
+          "ai.tools@v1"
+        ],
+        "uses": []
+      },
+      "permissions": [
+        "workspace:read"
+      ],
+      "platforms": [
+        "any"
+      ],
+      "author": {
+        "name": "VerdorAI Official",
+        "github": "VerdorAI",
+        "url": "https://verdor.dev"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "homepage": "https://verdor.dev",
+      "source": {
+        "type": "monorepo",
+        "path": "official/mcp-filesystem"
+      },
+      "entryPath": "official/mcp-filesystem",
+      "manifestSha256": "9a924b8ab707a5bf92ce2d48603ee6e95c97c8ad14080a3c67ecd6bee3fd97cd"
+    },
+    {
+      "id": "github-url-preview",
+      "name": "开源仓库链接卡片增强",
+      "summary": "社区 WASM 沙箱链接预览插件，为 GitHub / GitLab / crates.io 链接生成紧凑悬停卡片（参考示例）",
+      "version": "0.1.0",
+      "channel": "community",
+      "verified": false,
+      "installable": true,
+      "categories": [
+        "sandbox",
+        "developer-tools"
+      ],
+      "tags": [
+        "wasm",
+        "link-card",
+        "github",
+        "crates",
+        "community-example"
+      ],
+      "runtimeKind": "wasm",
+      "abilities": {
+        "provides": [
+          "link.card@v1"
+        ],
+        "uses": [
+          "host.http@v1"
+        ]
+      },
+      "permissions": [
+        "network:api.github.com",
+        "network:crates.io"
+      ],
+      "platforms": [
+        "any"
+      ],
+      "author": {
+        "name": "Verdor Community Examples",
+        "github": "VerdorAI",
+        "url": "https://github.com/VerdorAI/VerdorPlugins"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "homepage": "https://verdor.dev",
+      "source": {
+        "type": "external",
+        "releaseUrl": "https://github.com/VerdorAI/VerdorPlugins/releases",
+        "ref": "v0.1.0"
+      },
+      "entryPath": "community/github-url-preview",
+      "manifestSha256": "9e85cf7905d911e5c983252ebc5d3302fffd204a038f4a35b4240599d76ef3ce"
+    },
+    {
+      "id": "obsidian-vault-notes",
+      "name": "Obsidian 笔记库协同",
+      "summary": "社区 gRPC 知识库扩展，支持双向链接卡片解析、SDUI 笔记树与受审批写入",
+      "version": "0.1.0",
+      "channel": "community",
+      "verified": false,
+      "installable": true,
+      "categories": [
+        "productivity"
+      ],
+      "tags": [
+        "obsidian",
+        "markdown",
+        "notes",
+        "grpc",
+        "sdui",
+        "community-example"
+      ],
+      "runtimeKind": "grpc",
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "link.card@v1"
+        ],
+        "uses": [
+          "host.session@v1",
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "session:send",
+        "ui:open_tab"
+      ],
+      "platforms": [
+        "darwin/arm64",
+        "darwin/amd64",
+        "linux/amd64",
+        "linux/arm64",
+        "windows/amd64"
+      ],
+      "author": {
+        "name": "Verdor Community Examples",
+        "github": "VerdorAI",
+        "url": "https://github.com/VerdorAI/VerdorPlugins"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "homepage": "https://verdor.dev",
+      "source": {
+        "type": "external",
+        "releaseUrl": "https://github.com/VerdorAI/VerdorPlugins/releases",
+        "ref": "v0.1.0"
+      },
+      "entryPath": "community/obsidian-vault-notes",
+      "manifestSha256": "90b9a21d3ab4d23a18b2298a2b2ce141b985444d9b94a5489a92f48e4c536f3a"
+    },
+    {
+      "id": "postgres-readonly-mcp",
+      "name": "PostgreSQL 只读查询助手",
+      "summary": "社区 MCP 适配器包装示例，安全暴露表结构查看与只读 SELECT 查询工具",
+      "version": "0.1.0",
+      "channel": "community",
+      "verified": false,
+      "installable": true,
+      "categories": [
+        "mcp",
+        "database"
+      ],
+      "tags": [
+        "postgres",
+        "sql",
+        "mcp",
+        "readonly",
+        "community-example"
+      ],
+      "runtimeKind": "mcp",
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1"
+        ],
+        "uses": []
+      },
+      "permissions": [],
+      "platforms": [
+        "any"
+      ],
+      "author": {
+        "name": "Verdor Community Examples",
+        "github": "VerdorAI",
+        "url": "https://github.com/VerdorAI/VerdorPlugins"
+      },
+      "license": "Apache-2.0",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "homepage": "https://verdor.dev",
+      "source": {
+        "type": "external",
+        "releaseUrl": "https://github.com/VerdorAI/VerdorPlugins/releases",
+        "ref": "v0.1.0"
+      },
+      "entryPath": "community/postgres-readonly-mcp",
+      "manifestSha256": "3aa9528ac91ac3e21950e05c9c41723034dd1caff4513d41e7cd965a08963ae9"
+    }
+  ]
+}

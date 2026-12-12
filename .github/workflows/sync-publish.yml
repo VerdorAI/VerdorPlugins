@@ -16,22 +16,38 @@ on:
 jobs:
   publish-snapshot:
     runs-on: self-hosted
-    if: ${{ secrets.VERDOR_MARKET_SYNC_URL != '' && secrets.VERDOR_MARKET_SYNC_SECRET != '' }}
     steps:
+      - name: Check publish secrets configured
+        id: guard
+        env:
+          SYNC_URL: ${{ secrets.VERDOR_MARKET_SYNC_URL }}
+          SYNC_SECRET: ${{ secrets.VERDOR_MARKET_SYNC_SECRET }}
+        run: |
+          if [ -n "$SYNC_URL" ] && [ -n "$SYNC_SECRET" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "VERDOR_MARKET_SYNC_URL / VERDOR_MARKET_SYNC_SECRET 未配置，跳过边缘同步发布。"
+          fi
+
       - name: Checkout repository
+        if: steps.guard.outputs.enabled == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: steps.guard.outputs.enabled == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Validate & check snapshot consistency
+        if: steps.guard.outputs.enabled == 'true'
         run: |
           make validate
           make check-index
 
       - name: Signed HMAC sync to Cloudflare Worker
+        if: steps.guard.outputs.enabled == 'true'
         env:
           SYNC_URL: ${{ secrets.VERDOR_MARKET_SYNC_URL }}
           SYNC_SECRET: ${{ secrets.VERDOR_MARKET_SYNC_SECRET }}

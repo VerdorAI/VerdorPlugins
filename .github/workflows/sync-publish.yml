@@ -96,6 +96,7 @@ jobs:
               method="POST",
               headers={
                   "Content-Type": "application/json; charset=utf-8",
+                  "User-Agent": "VerdorPlugins-Sync/1.0 (+https://github.com/VerdorAI/VerdorPlugins)",
                   "X-Verdor-Sync-Timestamp": ts,
                   "X-Verdor-Sync-Signature": sig,
               },

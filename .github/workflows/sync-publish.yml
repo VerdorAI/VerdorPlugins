@@ -23,7 +23,7 @@ concurrency: verdor-plugins-production
 jobs:
   publish-snapshot:
     if: github.ref == 'refs/heads/master'
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     steps:
       - name: Check publish secrets configured
         id: guard

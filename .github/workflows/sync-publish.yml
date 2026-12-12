@@ -67,7 +67,7 @@ jobs:
       - name: Test and deploy market Worker and portal
         if: steps.guard.outputs.enabled == 'true' && vars.MARKET_D1_DATABASE_ID != ''
         env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           MARKET_D1_DATABASE_ID: ${{ vars.MARKET_D1_DATABASE_ID }}
           SYNC_HMAC_SECRET: ${{ secrets.VERDOR_MARKET_SYNC_SECRET }}

@@ -11,6 +11,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from market_registry import (
+    build_market_snapshot,
+    collect_curated_market_entries,
+    load_advisories,
+    scan_secrets,
+)
+
 ROOT = Path(__file__).resolve().parent.parent
 
 PLUGIN_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,47}$")
@@ -322,6 +329,9 @@ def collect_and_validate() -> tuple[list[dict[str, Any]], list[str]]:
             errors.append(str(exc))
             continue
 
+        errors.extend(scan_secrets((plugin_dir / "listing.json").read_text(encoding="utf-8"), f"{rel}/listing.json"))
+        errors.extend(scan_secrets((plugin_dir / "manifest.json").read_text(encoding="utf-8"), f"{rel}/manifest.json"))
+
         allow_reserved = expected_channel == "builtin"
         check_local_ui = listing.get("source", {}).get("type") == "monorepo"
 
@@ -397,6 +407,13 @@ def main() -> int:
 
     args = parser.parse_args()
     entries, errors = collect_and_validate()
+    categories_data = load_json(ROOT / "registry" / "categories.json")
+    valid_categories = {c["id"] for c in categories_data.get("categories", [])}
+    curated_items, market_errors = collect_curated_market_entries(valid_categories, root=ROOT)
+    advisories, adv_errors = load_advisories(root=ROOT)
+    errors.extend(market_errors)
+    errors.extend(adv_errors)
+
     if errors:
         print("校验失败，发现以下问题：", file=sys.stderr)
         for err in errors:
@@ -404,21 +421,37 @@ def main() -> int:
         return 1
 
     if args.cmd == "validate":
-        print(f"校验通过：共核验 {len(entries)} 个插件条目（builtin/official/community）。")
+        print(
+            f"校验通过：共核验 {len(entries)} 个插件条目（builtin/official/community）与 {len(curated_items)} 个双区精选市场条目。"
+        )
         return 0
 
     index_path = ROOT / "registry" / "index.json"
     rendered = json.dumps(build_index_document(entries), ensure_ascii=False, indent=2) + "\n"
 
+    market_index_path = ROOT / "registry" / "verdor-market.index.json"
+    market_doc = build_market_snapshot(entries, curated_items, advisories, root=ROOT)
+    market_rendered = json.dumps(market_doc, ensure_ascii=False, indent=2) + "\n"
+
     if args.check:
+        stale: list[str] = []
         if not index_path.is_file() or index_path.read_text(encoding="utf-8") != rendered:
-            print("registry/index.json 不是最新状态，请执行 `make build-index` 更新。", file=sys.stderr)
+            stale.append("registry/index.json")
+        if not market_index_path.is_file() or market_index_path.read_text(encoding="utf-8") != market_rendered:
+            stale.append("registry/verdor-market.index.json")
+        if stale:
+            print(f"{', '.join(stale)} 不是最新状态，请执行 `make build-index` 更新。", file=sys.stderr)
             return 1
-        print(f"索引一致性检查通过（共 {len(entries)} 条插件）。")
+        print(
+            f"索引一致性检查通过（legacy={len(entries)} 条，verdor-market.v1={len(market_doc['items'])} 条）。"
+        )
         return 0
 
     index_path.write_text(rendered, encoding="utf-8")
-    print(f"已生成 {index_path.relative_to(ROOT)}（共 {len(entries)} 条插件）。")
+    market_index_path.write_text(market_rendered, encoding="utf-8")
+    print(
+        f"已生成 {index_path.relative_to(ROOT)}（{len(entries)} 条）与 {market_index_path.relative_to(ROOT)}（{len(market_doc['items'])} 条）。"
+    )
     return 0
 
 

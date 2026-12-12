@@ -1,0 +1,31 @@
+# VerdorPlugins Cloudflare Workers 部署清单（依据 design/0037 §二.5）
+# 提供 verdor-market.v1 边缘只读 API、R2 分发与静态浏览门户（plugins.verdor.dev）。
+
+name = "verdor-plugins-market"
+main = "worker/src/worker.mjs"
+compatibility_date = "2026-03-01"
+
+[assets]
+directory = "./web"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[vars]
+MARKET_PROTOCOL = "verdor-market.v1"
+MARKET_SOURCE_NAME = "Verdor 官方市场"
+MARKET_PUBLIC_BASE_URL = "https://plugins.verdor.dev"
+SNAPSHOT_OBJECT_KEY = "snapshots/verdor-market.index.json"
+UPSTREAM_SYNC_ENABLED = "true"
+
+[[d1_databases]]
+binding = "MARKET_DB"
+database_name = "verdor-plugins-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "worker/migrations"
+
+[[r2_buckets]]
+binding = "MARKET_ASSETS"
+bucket_name = "verdor-plugins-assets"
+
+[triggers]
+crons = ["*/30 * * * *"]

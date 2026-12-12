@@ -23,11 +23,21 @@ VerdorPlugins/
 │   ├── github-url-preview/   # WASM 链接卡片参考登记
 │   ├── postgres-readonly-mcp/# MCP 协议适配器参考登记
 │   └── obsidian-vault-notes/ # gRPC 独立子进程参考登记
-├── schemas/                  # 清单与市场条目 JSON Schema（manifest & marketplace-entry v1）
-├── registry/                 # 分类定义（categories.json）与自动生成的市场总索引（index.json）
-├── scripts/                  # 零外部依赖 Python 校验与索引生成器（registry.py）
-├── .github/                  # self-hosted CI 校验工作流与 Issue/PR 模板
-├── Makefile                  # validate / build-index / check-index / build-wasm / clean 入口
+├── schemas/                  # 清单与市场条目 JSON Schema（manifest / marketplace-entry / market-listing v1）
+├── registry/                 # 分类定义、双区精选条目（mcps / skills）、上游白名单、安全通告与双总索引
+│   ├── categories.json       # 有效分类集合
+│   ├── upstream-sources.json # 上游只读同步白名单源声明
+│   ├── advisories.json       # 安全通告与 yanked 撤回清单
+│   ├── mcps/                 # 双区精选 MCP Server 条目（含受控 OVERVIEW.md）
+│   ├── skills/               # 双区精选 Skill 条目（含受控 OVERVIEW.md 与 SKILL.md）
+│   ├── index.json            # 兼容旧版的插件总索引（自动生成）
+│   └── verdor-market.index.json # verdor-market.v1 双区市场快照索引（自动生成）
+├── scripts/                  # 零外部依赖 Python 校验、4 条安全门禁与双索引生成器（registry.py / market_registry.py）
+├── worker/                   # Cloudflare Workers 零依赖边缘只读 API、D1 迁移脚本与 node:test 单测
+├── web/                      # 离线可用、零 CDN 双主题静态市场浏览门户（index.html）
+├── wrangler.toml             # Cloudflare Workers + D1 + R2 + Cron 部署清单
+├── .github/                  # self-hosted CI 校验工作流、签名发布工作流与 Issue/PR 模板
+├── Makefile                  # validate / build-index / check-index / test / build-wasm / clean 入口
 └── go.mod                    # 官方 gRPC 插件共用模块（replace => ../VerdorDaemon）
 ```
 

@@ -1,0 +1,47 @@
+{
+  "$schema": "../../../../schemas/market-listing.schema.json",
+  "schemaVersion": 1,
+  "id": "verdor/context7-docs",
+  "section": "mcp_skills",
+  "kind": "mcp_server",
+  "displayName": "Context7 实时开发文档",
+  "summary": "通过受控远程 HTTPS MCP 服务实时查询主流开源库最新版本文档与 API 示例。",
+  "author": "VerdorAI Official",
+  "categories": ["mcp", "developer-tools"],
+  "tags": ["mcp", "docs", "remote", "context7"],
+  "license": "MIT",
+  "homepage": "https://context7.com",
+  "repository": "https://github.com/upstash/context7",
+  "verificationBadge": "verified",
+  "status": "live",
+  "compat": {
+    "minDaemonVersion": "0.1.0",
+    "minPluginProtocol": 1
+  },
+  "permissions": ["net:mcp.context7.com"],
+  "mcpServers": [
+    {
+      "id": "context7",
+      "name": "context7",
+      "transport": "http",
+      "url": "https://mcp.context7.com/mcp"
+    }
+  ],
+  "versions": [
+    {
+      "version": "1.0.0",
+      "publishedAt": "2026-12-12T00:00:00Z",
+      "releaseNotes": "通过标准远程 HTTPS 端点接入 Context7 实时文档检索工具。",
+      "status": "live",
+      "minDaemonVersion": "0.1.0",
+      "minPluginProtocol": 1,
+      "artifacts": [
+        {
+          "target": "any",
+          "format": "remote_mcp",
+          "url": "https://mcp.context7.com/mcp"
+        }
+      ]
+    }
+  ]
+}

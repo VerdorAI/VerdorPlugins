@@ -1,0 +1,946 @@
+{
+  "schemaVersion": 1,
+  "protocol": "verdor-market.v1",
+  "sourceName": "Verdor 官方市场",
+  "items": [
+    {
+      "schemaVersion": 1,
+      "id": "verdor/code-review",
+      "section": "mcp_skills",
+      "kind": "skill",
+      "displayName": "深度代码审阅清单",
+      "summary": "为智能体注入结构化代码审阅流程，聚焦并发安全、边界条件与回归风险检查。",
+      "author": "VerdorAI Official",
+      "categories": [
+        "developer-tools",
+        "productivity"
+      ],
+      "tags": [
+        "code-review",
+        "skill",
+        "security",
+        "quality"
+      ],
+      "license": "MIT",
+      "homepage": "https://plugins.verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "## 能做什么\n\n为智能体提供一套结构化的变更审阅清单，在提交代码或合并分支前自动核查逻辑缺陷、并发竞态、输入校验漏洞与测试覆盖缺口。\n\n## 工作方式\n\n安装后会在当前设备的托管技能库中生效。对话中触发审阅任务时，助手会按「正确性 → 安全性 → 并发与资源释放 → 测试验证」顺序输出精简、可定位到具体行号的审阅意见。\n\n## 使用准备\n\n无需外部账号、密钥或本机命令行工具，适用于所有支持托管技能的幽篁设备服务（`>= 0.1.0`）。\n\n## 权限与数据去向\n\n该技能为纯声明式文档（T0 级），不会执行任何本机脚本，也不会向任何第三方域名发送网络请求。",
+      "trustTier": "T0",
+      "verificationBadge": "official",
+      "latestVersion": "1.0.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [],
+        "uses": []
+      },
+      "permissions": [],
+      "mcpServers": [],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "1.0.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "releaseNotes": "首个官方精选审阅技能版本，覆盖并发竞态、输入校验与可维护性核查清单。",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "any",
+              "format": "skill_zip",
+              "url": "https://plugins.verdor.dev/bundles/skills/verdor/code-review/1.0.0.zip"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "verdor/filesystem-local",
+      "section": "mcp_skills",
+      "kind": "mcp_server",
+      "displayName": "受控本地文件系统 MCP",
+      "summary": "以标准 MCP 协议安全暴露指定目录的文件读写与检索能力，需安装前显式授权本机命令。",
+      "author": "VerdorAI Official",
+      "categories": [
+        "mcp",
+        "developer-tools"
+      ],
+      "tags": [
+        "mcp",
+        "filesystem",
+        "stdio",
+        "local"
+      ],
+      "license": "MIT",
+      "homepage": "https://plugins.verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "## 能做什么\n\n为智能体提供符合标准 MCP 协议的目录读写与检索工具，可将文件访问严格限定在你指定的单个本地目录下。\n\n## 工作方式\n\n安装时会通过本机 `npx` 拉起锁定版本的 `@modelcontextprotocol/server-filesystem` 进程，并将你填写的 `VERDOR_FS_ROOT` 作为唯一允许访问的根目录。\n\n## 使用准备\n\n当前设备需预装 Node.js（提供 `npx` 命令），并在安装确认步骤中填入允许访问的目录路径 `VERDOR_FS_ROOT`。\n\n## 权限与数据去向\n\n该服务属于 T3 级本机命令执行扩展，所有文件读写均在你的本机进程中完成，不会主动上传至任何外部服务器。",
+      "trustTier": "T3",
+      "verificationBadge": "official",
+      "latestVersion": "1.0.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [],
+        "uses": []
+      },
+      "permissions": [
+        "exec:npx",
+        "fs:read",
+        "fs:write"
+      ],
+      "mcpServers": [
+        {
+          "id": "filesystem-local",
+          "name": "filesystem-local",
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@modelcontextprotocol/server-filesystem@2025.3.28",
+            "${VERDOR_FS_ROOT}"
+          ]
+        }
+      ],
+      "envRequirements": [
+        {
+          "name": "VERDOR_FS_ROOT",
+          "required": true,
+          "referencedBy": [
+            "filesystem-local"
+          ]
+        }
+      ],
+      "versions": [
+        {
+          "version": "1.0.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "releaseNotes": "锁定 @modelcontextprotocol/server-filesystem 精确版本，默认启用安装前命令确认与目录隔离。",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "any",
+              "format": "npm_pkg",
+              "packageRef": "@modelcontextprotocol/server-filesystem@2025.3.28"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "verdor/mcp-filesystem",
+      "section": "mcp_skills",
+      "kind": "mcp_server",
+      "displayName": "受控工作区 MCP 桥接",
+      "summary": "官方 MCP 适配器示例插件，通过 VerdorDaemon McpAdapter 复用标准 filesystem MCP Server",
+      "author": "VerdorAI Official",
+      "categories": [
+        "mcp",
+        "developer-tools"
+      ],
+      "tags": [
+        "mcp",
+        "filesystem",
+        "bridge",
+        "adapter"
+      ],
+      "license": "MIT",
+      "homepage": "https://verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "# `mcp-filesystem` · 受控工作区 MCP 桥接（官方插件）\n\n演示如何通过 `runtime.kind = \"mcp\"` 将既有的标准 MCP Server 接入幽篁（Verdor）插件权限体系与 `plugin__<id>__<tool>` 命名空间：\n\n- 无需编写 Go 或 WASM 二进制，仅需在 `~/.verdor/daemon/settings.json` 的 `mcp_servers` 中配置名称为 `filesystem` 的受管 MCP 服务；\n- 写入类工具 `write_file` 标记 `requiresApproval: true`，接入守护侧统一的 HITL 审批门禁。",
+      "trustTier": "T3",
+      "verificationBadge": "official",
+      "latestVersion": "0.1.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [
+          "ai.tools@v1"
+        ],
+        "uses": []
+      },
+      "permissions": [
+        "workspace:read"
+      ],
+      "mcpServers": [],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "any",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/mcp-filesystem-0.1.0-any.zip",
+              "sha256": "9a924b8ab707a5bf92ce2d48603ee6e95c97c8ad14080a3c67ecd6bee3fd97cd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "verdor/demo-grpc-plugin",
+      "section": "plugins",
+      "kind": "grpc_plugin",
+      "displayName": "Verdor Demo Workbench (gRPC)",
+      "summary": "官方全能力 go-grpc-plugins 参考模板，覆盖 7 项 provides 能力、SDUI 缓存协商与沙箱 iframe 主题联动",
+      "author": "VerdorAI Official",
+      "categories": [
+        "template",
+        "developer-tools"
+      ],
+      "tags": [
+        "grpc",
+        "template",
+        "sdui",
+        "iframe",
+        "tui",
+        "link-card"
+      ],
+      "license": "MIT",
+      "homepage": "https://verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "# `demo-grpc-plugin` · 官方 `go-grpc-plugins` 全能力参考模板\n\n同步自 `VerdorDaemon/examples/plugins/demo-grpc-plugin`，用于示范外部独立子进程插件如何通过 `pluginsdk` 接入幽篁（Verdor）全部开放能力：\n\n- **AI 工具（`ai.tools@v1`）**：`list_tasks`（只读）与 `create_task`（声明 `requiresApproval: true`，并经 `HostClient.EmitUiEffect` 推送 `ViewPatch` 与切页）；\n- **Right Side 面板与 SDUI（`ui.right_side@v1` + `ui.sdui@v1`）**：支持 `sheet-on-select`（`0.65` 宽比）与 `(layout_hash, data_rev)` 增量协商；\n- **沙箱静态前端（`ui.iframe@v1`）**：`ui/index.html` 响应宿主注入的日和/墨竹主题 CSS 变量及动效 Token，支持 `composeQuote`；\n- **RustTUI 字符画布（`ui.tui_canvas@v1`）**：支持 `dirty_rows` 行级差分刷新；\n- **LinkCard 与看板状态（`link.card@v1` + `board.status@v1`）**：解析 `https://demo.verdor.dev/tasks/{taskId}` 并向实况看板上报开放任务数。\n\n## 构建与本地安装\n\n```bash\nCGO_ENABLED=0 go build -o ~/.verdor/daemon/plugins/demo-grpc-plugin/bin/plugin-server ./official/demo-grpc-plugin\ncp official/demo-grpc-plugin/manifest.json ~/.verdor/daemon/plugins/demo-grpc-plugin/\ncp -R official/demo-grpc-plugin/ui ~/.verdor/daemon/plugins/demo-grpc-plugin/\n```",
+      "trustTier": "T3",
+      "verificationBadge": "official",
+      "latestVersion": "0.1.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "ui.iframe@v1",
+          "ui.tui_canvas@v1",
+          "link.card@v1",
+          "board.status@v1"
+        ],
+        "uses": [
+          "host.secret@v1",
+          "host.session@v1",
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "secret:demo_api_token",
+        "session:send",
+        "ui:open_tab"
+      ],
+      "mcpServers": [],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "darwin-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-grpc-plugin-0.1.0-darwin-arm64.zip",
+              "sha256": "ef88da28e13d044e08e17f85db86ccd16d31f47e6df35d29fd3741f63c57cce0"
+            },
+            {
+              "target": "darwin-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-grpc-plugin-0.1.0-darwin-amd64.zip",
+              "sha256": "ef88da28e13d044e08e17f85db86ccd16d31f47e6df35d29fd3741f63c57cce0"
+            },
+            {
+              "target": "linux-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-grpc-plugin-0.1.0-linux-amd64.zip",
+              "sha256": "ef88da28e13d044e08e17f85db86ccd16d31f47e6df35d29fd3741f63c57cce0"
+            },
+            {
+              "target": "linux-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-grpc-plugin-0.1.0-linux-arm64.zip",
+              "sha256": "ef88da28e13d044e08e17f85db86ccd16d31f47e6df35d29fd3741f63c57cce0"
+            },
+            {
+              "target": "windows-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-grpc-plugin-0.1.0-windows-amd64.zip",
+              "sha256": "ef88da28e13d044e08e17f85db86ccd16d31f47e6df35d29fd3741f63c57cce0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "verdor/demo-wasm-plugin",
+      "section": "plugins",
+      "kind": "wasm_plugin",
+      "displayName": "Verdor Demo Sandbox (WASM)",
+      "summary": "官方单文件 wasip1/wasm 零信任沙箱参考模板，同进程线性内存通信与受控宿主 HTTP 白名单代理",
+      "author": "VerdorAI Official",
+      "categories": [
+        "template",
+        "sandbox"
+      ],
+      "tags": [
+        "wasm",
+        "wazero",
+        "sandbox",
+        "template",
+        "zero-trust"
+      ],
+      "license": "MIT",
+      "homepage": "https://verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "# `demo-wasm-plugin` · 官方 WASM 零信任沙箱参考模板\n\n同步自 `VerdorDaemon/examples/plugins/demo-wasm-plugin`，以纯标准库 Go 编译为单文件 `wasip1/wasm`，运行于 `VerdorDaemon` 同进程 `wazero` 沙箱中：\n\n- **零外部依赖、一次编译全平台通用**：macOS / Linux / Windows 共用同一份 `wasm/plugin.wasm`；\n- **零反射 Protobuf 线协议**：直接通过 `verdor_alloc` / `verdor_free` 交换 `verdor.plugin.v1` 字节流；\n- **受控外网白名单**：`summarize_text` 支持经宿主导入函数 `verdor.host_http_fetch` 发起代理 GET 请求，严格受 `permissions: [\"network:example.com\"]` 与 SSRF 防护限制。\n\n## 编译与本地安装\n\n```bash\nmake build-wasm\nmkdir -p ~/.verdor/daemon/plugins/demo-wasm-plugin/wasm\ncp official/demo-wasm-plugin/manifest.json ~/.verdor/daemon/plugins/demo-wasm-plugin/\ncp dist/demo-wasm-plugin/plugin.wasm ~/.verdor/daemon/plugins/demo-wasm-plugin/wasm/plugin.wasm\n```",
+      "trustTier": "T2",
+      "verificationBadge": "official",
+      "latestVersion": "0.1.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "link.card@v1"
+        ],
+        "uses": [
+          "host.http@v1",
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "network:example.com"
+      ],
+      "mcpServers": [],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "any",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-wasm-plugin-0.1.0-any.zip",
+              "sha256": "44bea4eaaff7da85bb18ebab314d3353e563ee375019d7528e3c337be81e0ca5"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "verdor/docker-inspector",
+      "section": "plugins",
+      "kind": "grpc_plugin",
+      "displayName": "Docker 容器巡检",
+      "summary": "官方本地 Docker 容器状态、日志巡检与 RustTUI 终端画布看板插件",
+      "author": "VerdorAI Official",
+      "categories": [
+        "devops",
+        "developer-tools"
+      ],
+      "tags": [
+        "docker",
+        "containers",
+        "logs",
+        "tui",
+        "board"
+      ],
+      "license": "MIT",
+      "homepage": "https://verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "# `docker-inspector` · Docker 容器巡检（官方插件）\n\n面向本地开发与运维容器巡检场景的 `go-grpc-plugins` 官方插件：\n\n- 调用宿主机 `docker` CLI 读取运行中与已停止容器列表（无须内嵌重型 Docker SDK 依赖）；\n- 为桌面/Web/Mobile 提供声明式 SDUI 表格，为 `VerdorCLI`（RustTUI）提供 `ui.tui_canvas@v1` 字符画布；\n- 向实况看板推送活跃容器数；`restart_container` 强制标记 `requiresApproval: true`。",
+      "trustTier": "T3",
+      "verificationBadge": "official",
+      "latestVersion": "0.1.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "ui.tui_canvas@v1",
+          "board.status@v1"
+        ],
+        "uses": [
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "ui:open_tab"
+      ],
+      "mcpServers": [],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "darwin-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/docker-inspector-0.1.0-darwin-arm64.zip",
+              "sha256": "4cf3539c0e423d4514ce69d4fc1386ff1e6cbcbab542da8389f12ad8bb190a5e"
+            },
+            {
+              "target": "darwin-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/docker-inspector-0.1.0-darwin-amd64.zip",
+              "sha256": "4cf3539c0e423d4514ce69d4fc1386ff1e6cbcbab542da8389f12ad8bb190a5e"
+            },
+            {
+              "target": "linux-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/docker-inspector-0.1.0-linux-amd64.zip",
+              "sha256": "4cf3539c0e423d4514ce69d4fc1386ff1e6cbcbab542da8389f12ad8bb190a5e"
+            },
+            {
+              "target": "linux-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/docker-inspector-0.1.0-linux-arm64.zip",
+              "sha256": "4cf3539c0e423d4514ce69d4fc1386ff1e6cbcbab542da8389f12ad8bb190a5e"
+            },
+            {
+              "target": "windows-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/docker-inspector-0.1.0-windows-amd64.zip",
+              "sha256": "4cf3539c0e423d4514ce69d4fc1386ff1e6cbcbab542da8389f12ad8bb190a5e"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "verdor/github-bridge",
+      "section": "plugins",
+      "kind": "grpc_plugin",
+      "displayName": "GitHub 协同桥",
+      "summary": "官方 GitHub Issue / PR / CI 状态看板、链接卡片预览与受控 AI 操作集成",
+      "author": "VerdorAI Official",
+      "categories": [
+        "developer-tools"
+      ],
+      "tags": [
+        "github",
+        "git",
+        "pr",
+        "ci",
+        "link-card",
+        "board"
+      ],
+      "license": "MIT",
+      "homepage": "https://verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "# `github-bridge` · GitHub 协同桥（官方插件）\n\n连接 GitHub Issue、Pull Request 与幽篁（Verdor）工作台：\n\n- **只读与审批隔离**：`get_pull_request` 可直接检索 PR 状态；涉及写入的 `comment_issue` 强制声明 `requiresApproval: true`；\n- **凭据与网络受控**：通过 `host.secret@v1` 读取插件命名空间下的 `github_token`，全部 API 请求经 `host.http@v1` 走 `api.github.com` 白名单与宿主 SSRF 防护；\n- **LinkCard 自动增强**：匹配 `https://github.com/{owner}/{repo}/issues/{number}` 与 `/pull/{number}`。",
+      "trustTier": "T3",
+      "verificationBadge": "official",
+      "latestVersion": "0.1.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "link.card@v1",
+          "board.status@v1"
+        ],
+        "uses": [
+          "host.http@v1",
+          "host.secret@v1",
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "network:api.github.com",
+        "secret:github_token",
+        "ui:open_tab"
+      ],
+      "mcpServers": [],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "darwin-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-bridge-0.1.0-darwin-arm64.zip",
+              "sha256": "939be10f6686595c97b5c4c0676a2134cd04154f18eaf9ee8973d5fe8316bf58"
+            },
+            {
+              "target": "darwin-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-bridge-0.1.0-darwin-amd64.zip",
+              "sha256": "939be10f6686595c97b5c4c0676a2134cd04154f18eaf9ee8973d5fe8316bf58"
+            },
+            {
+              "target": "linux-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-bridge-0.1.0-linux-amd64.zip",
+              "sha256": "939be10f6686595c97b5c4c0676a2134cd04154f18eaf9ee8973d5fe8316bf58"
+            },
+            {
+              "target": "linux-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-bridge-0.1.0-linux-arm64.zip",
+              "sha256": "939be10f6686595c97b5c4c0676a2134cd04154f18eaf9ee8973d5fe8316bf58"
+            },
+            {
+              "target": "windows-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-bridge-0.1.0-windows-amd64.zip",
+              "sha256": "939be10f6686595c97b5c4c0676a2134cd04154f18eaf9ee8973d5fe8316bf58"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "verdor/linear-workbench",
+      "section": "plugins",
+      "kind": "grpc_plugin",
+      "displayName": "Linear 工作台",
+      "summary": "官方 Linear Issue 协同工作台，支持 Right Side 沙盒工作区、SDUI 降级、LinkCard 卡片与状态流转",
+      "author": "VerdorAI Official",
+      "categories": [
+        "productivity"
+      ],
+      "tags": [
+        "linear",
+        "issues",
+        "kanban",
+        "sdui",
+        "iframe",
+        "link-card"
+      ],
+      "license": "MIT",
+      "homepage": "https://verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "# `linear-workbench` · Linear 工作台（官方插件）\n\n对齐 `design/0014` 标准双档界面示范实现：\n\n- **Desktop / Web**：在 `Right Side` 挂载 `ui/index.html` 沙箱 `iframe`，支持 `sheet-on-select`（`0.65` 宽比）与主题 Token 自动同步；\n- **Mobile / RustTUI**：通过 `mobileFallback: \"declarative\"` 与 `tuiFallback: \"declarative\"` 自动回退到跨端原生 SDUI 组件树；\n- **LinkCard**：匹配 `https://linear.app/{workspace}/issue/{issueId}`；\n- **AI 工具**：暴露受人工审批保护的 `update_issue_state`。",
+      "trustTier": "T3",
+      "verificationBadge": "official",
+      "latestVersion": "0.1.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "ui.iframe@v1",
+          "link.card@v1"
+        ],
+        "uses": [
+          "host.http@v1",
+          "host.secret@v1",
+          "host.session@v1",
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "network:api.linear.app",
+        "secret:linear_api_key",
+        "session:send",
+        "ui:open_tab"
+      ],
+      "mcpServers": [],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "darwin-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/linear-workbench-0.1.0-darwin-arm64.zip",
+              "sha256": "cc697ac49be440be43da4c47cb7ed046a5fcf3076e024f3b8057ce501ab1b243"
+            },
+            {
+              "target": "darwin-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/linear-workbench-0.1.0-darwin-amd64.zip",
+              "sha256": "cc697ac49be440be43da4c47cb7ed046a5fcf3076e024f3b8057ce501ab1b243"
+            },
+            {
+              "target": "linux-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/linear-workbench-0.1.0-linux-amd64.zip",
+              "sha256": "cc697ac49be440be43da4c47cb7ed046a5fcf3076e024f3b8057ce501ab1b243"
+            },
+            {
+              "target": "linux-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/linear-workbench-0.1.0-linux-arm64.zip",
+              "sha256": "cc697ac49be440be43da4c47cb7ed046a5fcf3076e024f3b8057ce501ab1b243"
+            },
+            {
+              "target": "windows-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/linear-workbench-0.1.0-windows-amd64.zip",
+              "sha256": "cc697ac49be440be43da4c47cb7ed046a5fcf3076e024f3b8057ce501ab1b243"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "verdor/context7-docs",
+      "section": "mcp_skills",
+      "kind": "mcp_server",
+      "displayName": "Context7 实时开发文档",
+      "summary": "通过受控远程 HTTPS MCP 服务实时查询主流开源库最新版本文档与 API 示例。",
+      "author": "VerdorAI Official",
+      "categories": [
+        "mcp",
+        "developer-tools"
+      ],
+      "tags": [
+        "mcp",
+        "docs",
+        "remote",
+        "context7"
+      ],
+      "license": "MIT",
+      "homepage": "https://context7.com",
+      "repository": "https://github.com/upstash/context7",
+      "overviewMarkdown": "## 能做什么\n\n让智能体在编写或升级第三方库代码时，直接通过远程工具获取对应版本的最新官方文档与代码示例，减少过时 API 幻觉。\n\n## 工作方式\n\n安装后由设备服务以远程受控连接方式（T1 级）接入 `https://mcp.context7.com/mcp`，不会在你的电脑上启动任何本机子进程或命令行程序。\n\n## 使用准备\n\n确保当前设备可访问公网 HTTPS 服务即可开箱使用，无需安装 Node.js 或 Python 运行时。\n\n## 权限与数据去向\n\n仅在对话中主动检索库文档时，将你查询的开源库名称与检索词发送至 `mcp.context7.com`，不会上传本地源代码文件。",
+      "trustTier": "T1",
+      "verificationBadge": "verified",
+      "latestVersion": "1.0.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [],
+        "uses": []
+      },
+      "permissions": [
+        "net:mcp.context7.com"
+      ],
+      "mcpServers": [
+        {
+          "id": "context7",
+          "name": "context7",
+          "transport": "http",
+          "url": "https://mcp.context7.com/mcp"
+        }
+      ],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "1.0.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "releaseNotes": "通过标准远程 HTTPS 端点接入 Context7 实时文档检索工具。",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "any",
+              "format": "remote_mcp",
+              "url": "https://mcp.context7.com/mcp"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "community/postgres-readonly-mcp",
+      "section": "mcp_skills",
+      "kind": "mcp_server",
+      "displayName": "PostgreSQL 只读查询助手",
+      "summary": "社区 MCP 适配器包装示例，安全暴露表结构查看与只读 SELECT 查询工具",
+      "author": "Verdor Community Examples",
+      "categories": [
+        "mcp",
+        "database"
+      ],
+      "tags": [
+        "postgres",
+        "sql",
+        "mcp",
+        "readonly",
+        "community-example"
+      ],
+      "license": "Apache-2.0",
+      "homepage": "https://verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "# `postgres-readonly-mcp` · PostgreSQL 只读查询助手（社区示例）\n\n> 类型：社区 MCP 适配器登记示例（复用 `~/.verdor/daemon/settings.json` 中的 `postgres-readonly` 服务）\n\n## 使用前置\n\n在 `~/.verdor/daemon/settings.json` 的 `mcp_servers` 中注册名称为 `postgres-readonly` 的只读 PostgreSQL MCP Server，再将本插件 `manifest.json` 放入 `~/.verdor/daemon/plugins/postgres-readonly-mcp/`。",
+      "trustTier": "T3",
+      "verificationBadge": "community",
+      "latestVersion": "0.1.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1"
+        ],
+        "uses": []
+      },
+      "permissions": [],
+      "mcpServers": [],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "any",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/postgres-readonly-mcp-0.1.0-any.zip",
+              "sha256": "3aa9528ac91ac3e21950e05c9c41723034dd1caff4513d41e7cd965a08963ae9"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "community/github-url-preview",
+      "section": "plugins",
+      "kind": "wasm_plugin",
+      "displayName": "开源仓库链接卡片增强",
+      "summary": "社区 WASM 沙箱链接预览插件，为 GitHub / GitLab / crates.io 链接生成紧凑悬停卡片（参考示例）",
+      "author": "Verdor Community Examples",
+      "categories": [
+        "sandbox",
+        "developer-tools"
+      ],
+      "tags": [
+        "wasm",
+        "link-card",
+        "github",
+        "crates",
+        "community-example"
+      ],
+      "license": "MIT",
+      "homepage": "https://verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "# `github-url-preview` · 开源仓库链接卡片增强（社区示例）\n\n> 类型：社区 WASM 沙箱登记示例（不占用 `Right Side` 面板，仅提供 `link.card@v1`）\n\n## 能力与权限说明\n\n- **运行时**：`wasm`（单文件 `wasm/plugin.wasm`，全平台通用）；\n- **提供能力**：`link.card@v1`；\n- **申请权限**：`network:api.github.com`、`network:crates.io`（全部通过宿主 `host.http@v1` 白名单与 SSRF 拦截代理出网）。",
+      "trustTier": "T2",
+      "verificationBadge": "community",
+      "latestVersion": "0.1.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [
+          "link.card@v1"
+        ],
+        "uses": [
+          "host.http@v1"
+        ]
+      },
+      "permissions": [
+        "network:api.github.com",
+        "network:crates.io"
+      ],
+      "mcpServers": [],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "any",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/github-url-preview-0.1.0-any.zip",
+              "sha256": "9e85cf7905d911e5c983252ebc5d3302fffd204a038f4a35b4240599d76ef3ce"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "community/obsidian-vault-notes",
+      "section": "plugins",
+      "kind": "grpc_plugin",
+      "displayName": "Obsidian 笔记库协同",
+      "summary": "社区 gRPC 知识库扩展，支持双向链接卡片解析、SDUI 笔记树与受审批写入",
+      "author": "Verdor Community Examples",
+      "categories": [
+        "productivity"
+      ],
+      "tags": [
+        "obsidian",
+        "markdown",
+        "notes",
+        "grpc",
+        "sdui",
+        "community-example"
+      ],
+      "license": "MIT",
+      "homepage": "https://verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "# `obsidian-vault-notes` · Obsidian 笔记库协同（社区示例）\n\n> 类型：社区 `go-grpc-plugins` 跨端 SDUI 登记示例\n\n## 能力亮点\n\n- 使用纯声明式 `ui.sdui@v1`（`uiMode: \"declarative\"`），无需额外前端代码即可同时在 Desktop、Web、Mobile 与 RustTUI 渲染；\n- 支持 `search_notes`（只读）与 `append_daily_note`（声明 `requiresApproval: true`）；\n- 通过 `host.session@v1` 支持从右侧笔记卡片一键将引用插入对话输入框。",
+      "trustTier": "T3",
+      "verificationBadge": "community",
+      "latestVersion": "0.1.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [
+          "ai.tools@v1",
+          "ui.right_side@v1",
+          "ui.sdui@v1",
+          "link.card@v1"
+        ],
+        "uses": [
+          "host.session@v1",
+          "host.ui_effect@v1"
+        ]
+      },
+      "permissions": [
+        "session:send",
+        "ui:open_tab"
+      ],
+      "mcpServers": [],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "darwin-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/obsidian-vault-notes-0.1.0-darwin-arm64.zip",
+              "sha256": "90b9a21d3ab4d23a18b2298a2b2ce141b985444d9b94a5489a92f48e4c536f3a"
+            },
+            {
+              "target": "darwin-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/obsidian-vault-notes-0.1.0-darwin-amd64.zip",
+              "sha256": "90b9a21d3ab4d23a18b2298a2b2ce141b985444d9b94a5489a92f48e4c536f3a"
+            },
+            {
+              "target": "linux-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/obsidian-vault-notes-0.1.0-linux-amd64.zip",
+              "sha256": "90b9a21d3ab4d23a18b2298a2b2ce141b985444d9b94a5489a92f48e4c536f3a"
+            },
+            {
+              "target": "linux-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/obsidian-vault-notes-0.1.0-linux-arm64.zip",
+              "sha256": "90b9a21d3ab4d23a18b2298a2b2ce141b985444d9b94a5489a92f48e4c536f3a"
+            },
+            {
+              "target": "windows-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/obsidian-vault-notes-0.1.0-windows-amd64.zip",
+              "sha256": "90b9a21d3ab4d23a18b2298a2b2ce141b985444d9b94a5489a92f48e4c536f3a"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "advisories": []
+}

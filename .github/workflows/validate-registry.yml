@@ -23,11 +23,19 @@ jobs:
         with:
           go-version: "1.26"
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Validate plugin listings and manifests
         run: make validate
 
-      - name: Check registry/index.json is up to date
+      - name: Check registry indices are up to date
         run: make check-index
+
+      - name: Run registry security gate & Worker API tests
+        run: make test
 
       - name: Build official WASM reference plugin
         run: make build-wasm

@@ -1,0 +1,55 @@
+{
+  "$schema": "../../../../schemas/market-listing.schema.json",
+  "schemaVersion": 1,
+  "id": "verdor/filesystem-local",
+  "section": "mcp_skills",
+  "kind": "mcp_server",
+  "displayName": "受控本地文件系统 MCP",
+  "summary": "以标准 MCP 协议安全暴露指定目录的文件读写与检索能力，需安装前显式授权本机命令。",
+  "author": "VerdorAI Official",
+  "categories": ["mcp", "developer-tools"],
+  "tags": ["mcp", "filesystem", "stdio", "local"],
+  "license": "MIT",
+  "homepage": "https://plugins.verdor.dev",
+  "repository": "https://github.com/VerdorAI/VerdorPlugins",
+  "verificationBadge": "official",
+  "status": "live",
+  "compat": {
+    "minDaemonVersion": "0.1.0",
+    "minPluginProtocol": 1
+  },
+  "permissions": ["exec:npx", "fs:read", "fs:write"],
+  "mcpServers": [
+    {
+      "id": "filesystem-local",
+      "name": "filesystem-local",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@2025.3.28", "${VERDOR_FS_ROOT}"]
+    }
+  ],
+  "envRequirements": [
+    {
+      "name": "VERDOR_FS_ROOT",
+      "required": true,
+      "referencedBy": ["filesystem-local"]
+    }
+  ],
+  "versions": [
+    {
+      "version": "1.0.0",
+      "publishedAt": "2026-12-12T00:00:00Z",
+      "releaseNotes": "锁定 @modelcontextprotocol/server-filesystem 精确版本，默认启用安装前命令确认与目录隔离。",
+      "status": "live",
+      "minDaemonVersion": "0.1.0",
+      "minPluginProtocol": 1,
+      "artifacts": [
+        {
+          "target": "any",
+          "format": "npm_pkg",
+          "packageRef": "@modelcontextprotocol/server-filesystem@2025.3.28"
+        }
+      ]
+    }
+  ]
+}

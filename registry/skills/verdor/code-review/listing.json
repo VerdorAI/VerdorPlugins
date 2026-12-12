@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../../schemas/market-listing.schema.json",
+  "schemaVersion": 1,
+  "id": "verdor/code-review",
+  "section": "mcp_skills",
+  "kind": "skill",
+  "displayName": "深度代码审阅清单",
+  "summary": "为智能体注入结构化代码审阅流程，聚焦并发安全、边界条件与回归风险检查。",
+  "author": "VerdorAI Official",
+  "categories": ["developer-tools", "productivity"],
+  "tags": ["code-review", "skill", "security", "quality"],
+  "license": "MIT",
+  "homepage": "https://plugins.verdor.dev",
+  "repository": "https://github.com/VerdorAI/VerdorPlugins",
+  "verificationBadge": "official",
+  "status": "live",
+  "compat": {
+    "minDaemonVersion": "0.1.0",
+    "minPluginProtocol": 1
+  },
+  "versions": [
+    {
+      "version": "1.0.0",
+      "publishedAt": "2026-12-12T00:00:00Z",
+      "releaseNotes": "首个官方精选审阅技能版本，覆盖并发竞态、输入校验与可维护性核查清单。",
+      "status": "live",
+      "minDaemonVersion": "0.1.0",
+      "minPluginProtocol": 1,
+      "artifacts": [
+        {
+          "target": "any",
+          "format": "skill_zip",
+          "url": "https://plugins.verdor.dev/bundles/skills/verdor/code-review/1.0.0.zip"
+        }
+      ]
+    }
+  ]
+}

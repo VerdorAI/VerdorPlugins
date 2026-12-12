@@ -1,0 +1,60 @@
+name: Publish VerdorPlugins Market Snapshot
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "official/**"
+      - "community/**"
+      - "registry/**"
+      - "schemas/**"
+      - "scripts/**"
+      - "worker/**"
+      - "web/**"
+  workflow_dispatch:
+
+jobs:
+  publish-snapshot:
+    runs-on: self-hosted
+    if: ${{ secrets.VERDOR_MARKET_SYNC_URL != '' && secrets.VERDOR_MARKET_SYNC_SECRET != '' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate & check snapshot consistency
+        run: |
+          make validate
+          make check-index
+
+      - name: Signed HMAC sync to Cloudflare Worker
+        env:
+          SYNC_URL: ${{ secrets.VERDOR_MARKET_SYNC_URL }}
+          SYNC_SECRET: ${{ secrets.VERDOR_MARKET_SYNC_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, hmac, os, time, urllib.request
+          body = open("registry/verdor-market.index.json", "rb").read()
+          ts = str(int(time.time()))
+          sig = hmac.new(
+              os.environ["SYNC_SECRET"].encode("utf-8"),
+              f"{ts}.".encode("utf-8") + body,
+              hashlib.sha256,
+          ).hexdigest()
+          req = urllib.request.Request(
+              os.environ["SYNC_URL"],
+              data=body,
+              method="POST",
+              headers={
+                  "Content-Type": "application/json; charset=utf-8",
+                  "X-Verdor-Sync-Timestamp": ts,
+                  "X-Verdor-Sync-Signature": sig,
+              },
+          )
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              print("Sync response:", resp.status, resp.read().decode("utf-8"))
+          PY

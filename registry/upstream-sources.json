@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "syncIntervalMinutes": 30,
+  "mcpRegistries": [
+    {
+      "id": "official-mcp-registry",
+      "name": "Official MCP Registry",
+      "enabled": true,
+      "endpoint": "https://registry.modelcontextprotocol.io/v0/servers",
+      "maxPages": 10,
+      "defaultVerificationBadge": "upstream"
+    }
+  ],
+  "skillRepositories": [
+    {
+      "id": "verdor-official-skills",
+      "name": "VerdorPlugins Official Skills",
+      "enabled": true,
+      "repo": "VerdorAI/VerdorPlugins",
+      "branch": "master",
+      "roots": ["registry/skills"],
+      "defaultVerificationBadge": "official"
+    }
+  ]
+}

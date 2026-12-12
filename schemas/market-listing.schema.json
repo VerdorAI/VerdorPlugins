@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plugins.verdor.dev/schemas/market-listing.v1.schema.json",
+  "title": "VerdorPlugins Market Listing (verdor-market.v1)",
+  "description": "Two-section marketplace listing contract aligned with VerdorDocument design/0037 and VerdorDaemon internal/plugin/market.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "section",
+    "kind",
+    "displayName",
+    "summary",
+    "categories",
+    "license",
+    "repository",
+    "verificationBadge",
+    "versions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,31}/[a-z][a-z0-9-]{1,47}$"
+    },
+    "section": {
+      "type": "string",
+      "enum": ["plugins", "mcp_skills"]
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["wasm_plugin", "grpc_plugin", "bundle_plugin", "mcp_server", "skill"]
+    },
+    "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "summary": { "type": "string", "minLength": 4, "maxLength": 200 },
+    "author": { "type": "string", "minLength": 1 },
+    "canonicalRef": { "type": "string" },
+    "categories": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "tags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "license": { "type": "string", "minLength": 1 },
+    "homepage": { "type": "string", "pattern": "^https://" },
+    "repository": { "type": "string", "pattern": "^https://" },
+    "iconUrl": { "type": "string" },
+    "verificationBadge": {
+      "type": "string",
+      "enum": ["official", "verified", "upstream", "community"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["live", "unlisted", "yanked"]
+    },
+    "compat": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "minDaemonVersion": { "type": "string" },
+        "minPluginProtocol": { "type": "integer", "minimum": 1, "maximum": 1 }
+      }
+    },
+    "abilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provides": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+        "uses": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "mcpServers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "transport"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string", "minLength": 1 },
+          "transport": { "type": "string", "enum": ["stdio", "http", "sse"] },
+          "command": { "type": "string" },
+          "args": { "type": "array", "items": { "type": "string" } },
+          "cwd": { "type": "string" },
+          "url": { "type": "string" },
+          "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+          "env": { "type": "object", "additionalProperties": { "type": "string" } },
+          "startupTimeoutSec": { "type": "integer", "minimum": 1 },
+          "toolTimeoutSec": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "envRequirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,63}$" },
+          "required": { "type": "boolean" },
+          "defaultValue": { "type": "string" },
+          "referencedBy": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "versions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["version", "status", "artifacts"],
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
+          },
+          "publishedAt": { "type": "string" },
+          "releaseNotes": { "type": "string" },
+          "status": { "type": "string", "enum": ["live", "unlisted", "yanked"] },
+          "minDaemonVersion": { "type": "string" },
+          "minPluginProtocol": { "type": "integer", "minimum": 1, "maximum": 1 },
+          "artifacts": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["target", "format"],
+              "additionalProperties": false,
+              "properties": {
+                "target": {
+                  "type": "string",
+                  "enum": [
+                    "any",
+                    "darwin-arm64",
+                    "darwin-amd64",
+                    "linux-amd64",
+                    "linux-arm64",
+                    "windows-amd64"
+                  ]
+                },
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "vpkg_zip",
+                    "mcpb",
+                    "skill_zip",
+                    "remote_mcp",
+                    "npm_pkg",
+                    "pypi_pkg",
+                    "oci_pkg"
+                  ]
+                },
+                "url": { "type": "string" },
+                "mirrorUrl": { "type": "string" },
+                "packageRef": { "type": "string" },
+                "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                "sizeBytes": { "type": "integer", "minimum": 0 },
+                "signature": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

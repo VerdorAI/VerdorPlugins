@@ -95,3 +95,20 @@ make build-wasm
 
 - 仓库元数据、文档与官方参考插件源码采用 [MIT License](./LICENSE)；
 - `community/` 下登记的第三方社区插件遵循各自 `listing.json` 与原仓库声明的开源协议。
+
+## 发布官方市场
+
+Infra 的 Cloudflare 根模块管理 `plugins.verdor.dev` 自定义域、Worker 骨架、D1、R2 和每 30 分钟的定时触发器。首次应用基础设施后，骨架在应用发布前返回 HTTP 503。请勿额外创建同名 DNS 记录。
+
+在本仓库 GitHub Actions 中配置以下值。
+
+| 类型 | 名称 | 来源 |
+| --- | --- | --- |
+| Variable | `CLOUDFLARE_ACCOUNT_ID` | Infra 使用的 Cloudflare 账号 |
+| Variable | `MARKET_D1_DATABASE_ID` | Infra 输出 `verdor_plugins_d1_database_id` |
+| Secret | `CLOUDFLARE_API_TOKEN` | 该账号的 Worker 发布和 D1 迁移凭据 |
+| Secret | `VERDOR_MARKET_SYNC_SECRET` | 独立生成的高强度随机密钥，发布时写入 Worker 的 `SYNC_HMAC_SECRET` |
+
+最后设置 `MARKET_D1_DATABASE_ID` 以启用完整发布。首次从 `master` 手动运行 `sync-publish.yml`，后续匹配路径的推送会自动发布。流程在临时配置中替换 D1 占位 ID，试打包、执行迁移、部署 Worker 与门户、签名同步目录，再核对公开快照中的条目与版本。首次发布前应确认自定义域证书已生效。
+
+未设置 D1 变量时沿用仅同步模式，需要同时提供 `VERDOR_MARKET_SYNC_URL` 和 `VERDOR_MARKET_SYNC_SECRET`。未配置上游地址时定时任务跳过外部目录拉取。

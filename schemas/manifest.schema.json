@@ -66,7 +66,10 @@
               "ui.iframe@v1",
               "ui.tui_canvas@v1",
               "link.card@v1",
-              "board.status@v1"
+              "board.status@v1",
+              "command.slash@v1",
+              "context.mention@v1",
+              "git.commit_message@v1"
             ]
           },
           "uniqueItems": true
@@ -79,7 +82,16 @@
               "host.http@v1",
               "host.secret@v1",
               "host.session@v1",
-              "host.ui_effect@v1"
+              "host.ui_effect@v1",
+              "host.storage@v1",
+              "host.session_read@v1",
+              "host.session_delivery@v1",
+              "host.workspace@v1",
+              "host.git@v1",
+              "host.project@v1",
+              "host.usage@v1",
+              "host.catalog@v1",
+              "host.events@v1"
             ]
           },
           "uniqueItems": true
@@ -90,7 +102,10 @@
       "type": "array",
       "items": {
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "not": {
+          "pattern": "^events:.*\\*"
+        }
       },
       "uniqueItems": true
     },

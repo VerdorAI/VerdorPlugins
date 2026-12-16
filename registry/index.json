@@ -136,18 +136,23 @@
           "ui.iframe@v1",
           "ui.tui_canvas@v1",
           "link.card@v1",
-          "board.status@v1"
+          "board.status@v1",
+          "command.slash@v1"
         ],
         "uses": [
           "host.secret@v1",
           "host.session@v1",
-          "host.ui_effect@v1"
+          "host.ui_effect@v1",
+          "host.storage@v1",
+          "host.events@v1"
         ]
       },
       "permissions": [
         "secret:demo_api_token",
         "session:send",
-        "ui:open_tab"
+        "ui:open_tab",
+        "storage:own",
+        "events:turn"
       ],
       "platforms": [
         "darwin/arm64",
@@ -169,7 +174,7 @@
         "path": "official/demo-grpc-plugin"
       },
       "entryPath": "official/demo-grpc-plugin",
-      "manifestSha256": "ef88da28e13d044e08e17f85db86ccd16d31f47e6df35d29fd3741f63c57cce0"
+      "manifestSha256": "73a26a3834df56ec1cd8870c925e536cd2492693092ea2299af828207652c2e7"
     },
     {
       "id": "demo-wasm-plugin",
@@ -196,15 +201,20 @@
           "ai.tools@v1",
           "ui.right_side@v1",
           "ui.sdui@v1",
-          "link.card@v1"
+          "link.card@v1",
+          "command.slash@v1"
         ],
         "uses": [
           "host.http@v1",
-          "host.ui_effect@v1"
+          "host.ui_effect@v1",
+          "host.storage@v1",
+          "host.events@v1"
         ]
       },
       "permissions": [
-        "network:example.com"
+        "network:example.com",
+        "storage:own",
+        "events:turn"
       ],
       "platforms": [
         "any"
@@ -222,7 +232,7 @@
         "path": "official/demo-wasm-plugin"
       },
       "entryPath": "official/demo-wasm-plugin",
-      "manifestSha256": "44bea4eaaff7da85bb18ebab314d3353e563ee375019d7528e3c337be81e0ca5"
+      "manifestSha256": "e1d4a3657d37339706723147bec7a2979a9820057ce2fa35b09e9d1e838f6009"
     },
     {
       "id": "docker-inspector",
@@ -307,18 +317,27 @@
           "ui.right_side@v1",
           "ui.sdui@v1",
           "link.card@v1",
-          "board.status@v1"
+          "board.status@v1",
+          "git.commit_message@v1"
         ],
         "uses": [
           "host.http@v1",
           "host.secret@v1",
-          "host.ui_effect@v1"
+          "host.ui_effect@v1",
+          "host.git@v1",
+          "host.workspace@v1",
+          "host.events@v1"
         ]
       },
       "permissions": [
         "network:api.github.com",
         "secret:github_token",
-        "ui:open_tab"
+        "ui:open_tab",
+        "git:status",
+        "git:diff",
+        "git:worktrees",
+        "workspace:read",
+        "events:workspace"
       ],
       "platforms": [
         "darwin/arm64",
@@ -340,7 +359,7 @@
         "path": "official/github-bridge"
       },
       "entryPath": "official/github-bridge",
-      "manifestSha256": "939be10f6686595c97b5c4c0676a2134cd04154f18eaf9ee8973d5fe8316bf58"
+      "manifestSha256": "baaafe8fe16fabaa720fdb8c714517012a6c5b3fb40c2cd9d1a835faede9beb2"
     },
     {
       "id": "linear-workbench",
@@ -368,20 +387,35 @@
           "ui.right_side@v1",
           "ui.sdui@v1",
           "ui.iframe@v1",
-          "link.card@v1"
+          "link.card@v1",
+          "command.slash@v1",
+          "context.mention@v1"
         ],
         "uses": [
           "host.http@v1",
           "host.secret@v1",
           "host.session@v1",
-          "host.ui_effect@v1"
+          "host.ui_effect@v1",
+          "host.storage@v1",
+          "host.session_read@v1",
+          "host.session_delivery@v1",
+          "host.events@v1"
         ]
       },
       "permissions": [
         "network:api.linear.app",
         "secret:linear_api_key",
         "session:send",
-        "ui:open_tab"
+        "ui:open_tab",
+        "storage:own",
+        "session:context",
+        "session:state",
+        "session:recap",
+        "session:deliver",
+        "session:delivery_read",
+        "session:queue_read",
+        "events:delivery",
+        "events:turn"
       ],
       "platforms": [
         "darwin/arm64",
@@ -403,7 +437,7 @@
         "path": "official/linear-workbench"
       },
       "entryPath": "official/linear-workbench",
-      "manifestSha256": "cc697ac49be440be43da4c47cb7ed046a5fcf3076e024f3b8057ce501ab1b243"
+      "manifestSha256": "2dd1688e461bb81313c232cfe44860b6a2e8d95ac5c78f38df55dc6892e28753"
     },
     {
       "id": "mcp-filesystem",

@@ -34,6 +34,9 @@ PROVIDES_ABILITIES = {
     "ui.tui_canvas@v1",
     "link.card@v1",
     "board.status@v1",
+    "command.slash@v1",
+    "context.mention@v1",
+    "git.commit_message@v1",
 }
 
 USES_ABILITIES = {
@@ -41,6 +44,15 @@ USES_ABILITIES = {
     "host.secret@v1",
     "host.session@v1",
     "host.ui_effect@v1",
+    "host.storage@v1",
+    "host.session_read@v1",
+    "host.session_delivery@v1",
+    "host.workspace@v1",
+    "host.git@v1",
+    "host.project@v1",
+    "host.usage@v1",
+    "host.catalog@v1",
+    "host.events@v1",
 }
 
 VALID_PLATFORMS = {
@@ -148,6 +160,17 @@ def validate_manifest(plugin_dir: Path, manifest: dict[str, Any], allow_reserved
                     errs.append(f"{rel}/manifest.json: {ab!r} 属于 provides 能力，不能放入 uses")
                 elif ab not in USES_ABILITIES:
                     errs.append(f"{rel}/manifest.json: 未知 uses ability {ab!r}")
+
+    permissions = manifest.get("permissions", [])
+    if permissions is not None:
+        if not isinstance(permissions, list):
+            errs.append(f"{rel}/manifest.json: permissions 必须为数组")
+        else:
+            for perm in permissions:
+                if not isinstance(perm, str) or not perm.strip():
+                    errs.append(f"{rel}/manifest.json: permissions 含非法空项 {perm!r}")
+                elif perm.strip().lower().startswith("events:") and "*" in perm:
+                    errs.append(f"{rel}/manifest.json: 禁止使用事件通配符权限 {perm!r}，请声明具体事件域")
 
     right_side = manifest.get("rightSide")
     if right_side is not None:

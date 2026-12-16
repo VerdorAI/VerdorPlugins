@@ -14,7 +14,7 @@ import (
 
 var ghLinkRe = regexp.MustCompile(`^https://github\.com/([^/]+)/([^/]+)/(issues|pull)/([0-9]+)$`)
 
-// githubBridge 实现 GitHub 协同插件的核心 Provider 契约。
+// githubBridge 实现 GitHub 协同插件的完整 Provider 契约（含 host.git@v1、events:workspace 与 git.commit_message@v1）。
 type githubBridge struct{}
 
 func (g *githubBridge) Tools() []*pluginv1.ToolDefinition {
@@ -30,6 +30,12 @@ func (g *githubBridge) Tools() []*pluginv1.ToolDefinition {
 			Description:      "向指定 GitHub Issue 或 Pull Request 发表评论（须人工审批）",
 			RequiresApproval: true,
 			InputSchemaJson:  `{"type":"object","properties":{"owner":{"type":"string"},"repo":{"type":"string"},"number":{"type":"integer"},"body":{"type":"string"}},"required":["owner","repo","number","body"]}`,
+		},
+		{
+			Name:             "inspect_local_git",
+			Description:      "经 host.git@v1 读取当前授权仓库的 Git 状态、未推送提交、单文件 Diff 与 Worktree 拓扑",
+			RequiresApproval: false,
+			InputSchemaJson:  `{"type":"object","properties":{"mountId":{"type":"string"},"filePath":{"type":"string"}}}`,
 		},
 	}
 }
@@ -103,6 +109,43 @@ func (g *githubBridge) CallTool(ctx context.Context, host *pluginsdk.HostClient,
 		}
 		return &pluginv1.CallToolResponse{Ok: resp.GetStatusCode() < 400, OutputJson: string(resp.GetBody()), ErrorMessage: resp.GetErrorMessage()}, nil
 
+	case "inspect_local_git":
+		if host == nil {
+			return &pluginv1.CallToolResponse{Ok: false, ErrorMessage: "host callback unavailable"}, nil
+		}
+		var in struct {
+			MountID  string `json:"mountId"`
+			FilePath string `json:"filePath"`
+		}
+		_ = json.Unmarshal([]byte(req.GetInputJson()), &in)
+
+		sumResp, err := host.Git().GetSummary(ctx, &pluginv1.GetGitSummaryRequest{MountId: in.MountID})
+		if err != nil {
+			return &pluginv1.CallToolResponse{Ok: false, ErrorMessage: pluginsdk.ExtractPluginError(err).GetMessage()}, nil
+		}
+		wtResp, _ := host.Git().ListWorktrees(ctx, &pluginv1.ListWorktreeTopologyRequest{MountId: in.MountID})
+		result := map[string]any{
+			"branch":           sumResp.GetSummary().GetBranch(),
+			"head_sha":         sumResp.GetSummary().GetHeadSha(),
+			"clean":            sumResp.GetSummary().GetClean(),
+			"unpushed_commits": len(sumResp.GetSummary().GetUnpushedCommits()),
+			"changed_files":    len(sumResp.GetSummary().GetChangedFiles()),
+			"worktrees":        len(wtResp.GetWorktrees()),
+		}
+		if fp := strings.TrimSpace(in.FilePath); fp != "" {
+			if diffResp, dErr := host.Git().GetFileDiff(ctx, &pluginv1.GetWorkspaceFileDiffRequest{
+				MountId:      in.MountID,
+				RelativePath: fp,
+				MaxBytes:     16 * 1024,
+			}); dErr == nil && diffResp != nil {
+				result["diff_additions"] = diffResp.GetAdditions()
+				result["diff_deletions"] = diffResp.GetDeletions()
+				result["diff_truncated"] = diffResp.GetTruncated()
+			}
+		}
+		raw, _ := json.Marshal(result)
+		return &pluginv1.CallToolResponse{Ok: true, OutputJson: string(raw)}, nil
+
 	default:
 		return &pluginv1.CallToolResponse{Ok: false, ErrorMessage: "unknown tool: " + req.GetToolName()}, nil
 	}
@@ -114,7 +157,7 @@ func (g *githubBridge) GetView(_ context.Context, _ *pluginsdk.HostClient, req *
 			ViewId:    req.GetViewId(),
 			DataRev:   1,
 			Title:     "GitHub 协同桥",
-			Subtitle:  "经宿主代理访问 api.github.com，凭据隔离于 github_token",
+			Subtitle:  "经宿主代理访问 api.github.com，并已接入受控 Git 摘要与提交草稿",
 			StateJson: `{"configured":true}`,
 			Root: &pluginv1.ViewNode{
 				Id:      "gh-root",
@@ -122,7 +165,7 @@ func (g *githubBridge) GetView(_ context.Context, _ *pluginsdk.HostClient, req *
 				Surface: "base",
 				Children: []*pluginv1.ViewNode{
 					{Id: "gh-badge", Kind: "badge", Text: "network:api.github.com", Tone: "primary"},
-					{Id: "gh-tip", Kind: "text", Text: "贴入 GitHub PR/Issue 链接即可自动触发 LinkCard 解析，或在对话中调用 get_pull_request。", Tone: "muted"},
+					{Id: "gh-tip", Kind: "text", Text: "贴入 GitHub PR/Issue 链接即可自动触发 LinkCard 解析，或在 Git 提交框生成提交说明草稿。", Tone: "muted"},
 				},
 			},
 		},
@@ -166,6 +209,60 @@ func (g *githubBridge) GetBoardStatus(_ context.Context, _ *pluginsdk.HostClient
 	}, nil
 }
 
+// OnEvent 接收宿主推送的 events:workspace 变更事件后触发右侧视图静默刷新。
+func (g *githubBridge) OnEvent(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.OnEventRequest) (*pluginv1.OnEventResponse, error) {
+	var ack uint64
+	workspaceChanged := false
+	for _, ev := range req.GetEvents() {
+		if ev.GetCursor() > ack {
+			ack = ev.GetCursor()
+		}
+		if ev.GetDomain() == "events:workspace" {
+			workspaceChanged = true
+		}
+	}
+	if workspaceChanged && host != nil {
+		_ = host.EmitUiEffect(ctx, &pluginv1.EmitUiEffectRequest{
+			ViewId:      "main",
+			RefreshView: true,
+		})
+	}
+	return &pluginv1.OnEventResponse{Ok: true, AckCursor: ack}, nil
+}
+
+// SuggestCommitMessage 基于宿主提供的限长脱敏 Diff 摘要生成提交说明草稿（绝不直接触发提交）。
+func (g *githubBridge) SuggestCommitMessage(_ context.Context, _ *pluginsdk.HostClient, req *pluginv1.SuggestCommitMessageRequest) (*pluginv1.SuggestCommitMessageResponse, error) {
+	paths := req.GetChangedPaths()
+	scope := strings.TrimSpace(req.GetMountAlias())
+	if scope == "" {
+		scope = "repo"
+	}
+	if len(paths) == 0 {
+		return &pluginv1.SuggestCommitMessageResponse{
+			Ok:      true,
+			Subject: fmt.Sprintf("chore(%s): update workspace files", scope),
+		}, nil
+	}
+	summary := paths[0]
+	if len(paths) > 1 {
+		summary = fmt.Sprintf("%s and %d more file(s)", paths[0], len(paths)-1)
+	}
+	bodyLines := make([]string, 0, min(len(paths), 8)+1)
+	bodyLines = append(bodyLines, fmt.Sprintf("Branch: %s", req.GetBranch()))
+	for i, p := range paths {
+		if i >= 8 {
+			bodyLines = append(bodyLines, fmt.Sprintf("- ... and %d more files", len(paths)-8))
+			break
+		}
+		bodyLines = append(bodyLines, "- "+p)
+	}
+	return &pluginv1.SuggestCommitMessageResponse{
+		Ok:      true,
+		Subject: fmt.Sprintf("chore(%s): update %s", scope, summary),
+		Body:    strings.Join(bodyLines, "\n"),
+	}, nil
+}
+
 func main() {
 	impl := &githubBridge{}
 	if err := pluginsdk.Serve(pluginsdk.ServeConfig{
@@ -177,16 +274,30 @@ func main() {
 			pluginsdk.AbilityUISDUI,
 			pluginsdk.AbilityLinkCard,
 			pluginsdk.AbilityBoardStatus,
+			pluginsdk.AbilityGitCommitMessage,
 		},
 		UsedAbilities: []string{
 			pluginsdk.AbilityHostHTTP,
 			pluginsdk.AbilityHostSecret,
 			pluginsdk.AbilityHostUiEffect,
+			pluginsdk.AbilityHostGit,
+			pluginsdk.AbilityHostWorkspace,
+			pluginsdk.AbilityHostEvents,
 		},
-		Tools:       impl,
-		Views:       impl,
-		LinkCards:   impl,
-		BoardStatus: impl,
+		Tools:         impl,
+		Views:         impl,
+		LinkCards:     impl,
+		BoardStatus:   impl,
+		Events:        impl,
+		CommitMessage: impl,
+		OnHandshake: func(ctx context.Context, host *pluginsdk.HostClient, _ *pluginv1.HandshakeRequest) error {
+			if host != nil {
+				_, _ = host.Events().UpdateSubscription(ctx, &pluginv1.UpdateEventSubscriptionRequest{
+					Domains: []string{"events:workspace"},
+				})
+			}
+			return nil
+		},
 	}); err != nil {
 		os.Exit(1)
 	}

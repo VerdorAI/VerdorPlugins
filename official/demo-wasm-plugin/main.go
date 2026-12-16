@@ -17,6 +17,12 @@ import (
 //go:wasmimport verdor host_http_fetch
 func hostHTTPFetch(reqPtr, reqLen uint32) uint64
 
+//go:wasmimport verdor host_set_setting
+func hostSetSetting(reqPtr, reqLen uint32) uint64
+
+//go:wasmimport verdor host_emit_plugin_log
+func hostEmitPluginLog(reqPtr, reqLen uint32) uint64
+
 // allocStore 保持当前由 verdorAlloc 分配且尚未被 verdorFree 释放的切片引用，
 // 防止 Go 垃圾回收器在宿主或插件跨越 ABI 读写线性内存期间回收底层缓冲区。
 var allocStore = map[uint32][]byte{}
@@ -304,6 +310,102 @@ func verdorResolveLinkCard(reqPtr, reqLen uint32) uint64 {
 	resp = appendBool(resp, 1, true)
 	resp = appendBool(resp, 2, true)
 	resp = appendBytesField(resp, 3, card)
+	return packBytes(resp)
+}
+
+func callHostSetSetting(key, valueJSON string) (ok bool, rev uint64) {
+	var req []byte
+	req = appendString(req, 1, key)
+	req = appendString(req, 2, valueJSON)
+
+	ptr := verdorAlloc(uint32(len(req)))
+	copy(allocStore[ptr], req)
+	packed := hostSetSetting(ptr, uint32(len(req)))
+	verdorFree(ptr, uint32(len(req)))
+
+	respPtr := uint32(packed >> 32)
+	respLen := uint32(packed & 0xffffffff)
+	if respLen == 0 {
+		return false, 0
+	}
+	walkFields(readGuestBytes(respPtr, respLen), func(fieldNum uint32, _ byte, _ []byte, varint uint64) {
+		switch fieldNum {
+		case 1:
+			ok = varint != 0
+		case 2:
+			rev = varint
+		}
+	})
+	verdorFree(respPtr, respLen)
+	return ok, rev
+}
+
+func callHostEmitLog(level uint64, message string) {
+	var req []byte
+	req = appendVarint(req, 1, level)
+	req = appendString(req, 2, message)
+	ptr := verdorAlloc(uint32(len(req)))
+	copy(allocStore[ptr], req)
+	packed := hostEmitPluginLog(ptr, uint32(len(req)))
+	verdorFree(ptr, uint32(len(req)))
+	respPtr := uint32(packed >> 32)
+	respLen := uint32(packed & 0xffffffff)
+	if respLen > 0 {
+		verdorFree(respPtr, respLen)
+	}
+}
+
+// verdorOnEvent 非重入异步接收宿主推送的 PluginEventBatch，确认最大游标并上报结构化日志。
+//
+//go:wasmexport verdor_on_event
+func verdorOnEvent(reqPtr, reqLen uint32) uint64 {
+	var maxCursor uint64
+	walkFields(readGuestBytes(reqPtr, reqLen), func(fieldNum uint32, wireType byte, val []byte, _ uint64) {
+		if fieldNum == 1 && wireType == 2 {
+			walkFields(val, func(innerField uint32, _ byte, _ []byte, v uint64) {
+				if innerField == 1 && v > maxCursor {
+					maxCursor = v
+				}
+			})
+		}
+	})
+	if maxCursor > 0 {
+		callHostEmitLog(2, fmt.Sprintf("demo-wasm-plugin acked cursor %d", maxCursor))
+	}
+	var resp []byte
+	resp = appendBool(resp, 1, true)
+	resp = appendVarint(resp, 2, maxCursor)
+	return packBytes(resp)
+}
+
+// verdorListSlashCommands 注册 WASM 命名空间斜杠命令。
+//
+//go:wasmexport verdor_list_slash_commands
+func verdorListSlashCommands(_, _ uint32) uint64 {
+	var cmd []byte
+	cmd = appendString(cmd, 1, "ping")
+	cmd = appendString(cmd, 2, "测试零信任 WASM 沙箱私有存储写入与日志上报")
+	cmd = appendString(cmd, 3, "[note]")
+	var resp []byte
+	resp = appendBytesField(resp, 1, cmd)
+	return packBytes(resp)
+}
+
+// verdorInvokeSlashCommand 执行 WASM 斜杠命令并通过 host.storage@v1 持久化私有设置。
+//
+//go:wasmexport verdor_invoke_slash_command
+func verdorInvokeSlashCommand(reqPtr, reqLen uint32) uint64 {
+	var args string
+	walkFields(readGuestBytes(reqPtr, reqLen), func(fieldNum uint32, _ byte, val []byte, _ uint64) {
+		if fieldNum == 2 {
+			args = string(val)
+		}
+	})
+	valJSON, _ := json.Marshal(map[string]string{"note": strings.TrimSpace(args)})
+	stored, rev := callHostSetSetting("wasm_last_note", string(valJSON))
+	var resp []byte
+	resp = appendBool(resp, 1, true)
+	resp = appendString(resp, 2, fmt.Sprintf("WASM 沙箱命令已执行（storage=%v, rev=%d）。", stored, rev))
 	return packBytes(resp)
 }
 

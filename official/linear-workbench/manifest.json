@@ -16,20 +16,35 @@
       "ui.right_side@v1",
       "ui.sdui@v1",
       "ui.iframe@v1",
-      "link.card@v1"
+      "link.card@v1",
+      "command.slash@v1",
+      "context.mention@v1"
     ],
     "uses": [
       "host.http@v1",
       "host.secret@v1",
       "host.session@v1",
-      "host.ui_effect@v1"
+      "host.ui_effect@v1",
+      "host.storage@v1",
+      "host.session_read@v1",
+      "host.session_delivery@v1",
+      "host.events@v1"
     ]
   },
   "permissions": [
     "network:api.linear.app",
     "secret:linear_api_key",
     "session:send",
-    "ui:open_tab"
+    "ui:open_tab",
+    "storage:own",
+    "session:context",
+    "session:state",
+    "session:recap",
+    "session:deliver",
+    "session:delivery_read",
+    "session:queue_read",
+    "events:delivery",
+    "events:turn"
   ],
   "links": [
     {

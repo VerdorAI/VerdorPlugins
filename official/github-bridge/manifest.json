@@ -16,18 +16,27 @@
       "ui.right_side@v1",
       "ui.sdui@v1",
       "link.card@v1",
-      "board.status@v1"
+      "board.status@v1",
+      "git.commit_message@v1"
     ],
     "uses": [
       "host.http@v1",
       "host.secret@v1",
-      "host.ui_effect@v1"
+      "host.ui_effect@v1",
+      "host.git@v1",
+      "host.workspace@v1",
+      "host.events@v1"
     ]
   },
   "permissions": [
     "network:api.github.com",
     "secret:github_token",
-    "ui:open_tab"
+    "ui:open_tab",
+    "git:status",
+    "git:diff",
+    "git:worktrees",
+    "workspace:read",
+    "events:workspace"
   ],
   "links": [
     {
@@ -80,6 +89,18 @@
           "body": { "type": "string" }
         },
         "required": ["owner", "repo", "number", "body"]
+      }
+    },
+    {
+      "name": "inspect_local_git",
+      "description": "经 host.git@v1 读取当前授权仓库的 Git 状态、未推送提交、单文件 Diff 与 Worktree 拓扑",
+      "requiresApproval": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mountId": { "type": "string" },
+          "filePath": { "type": "string" }
+        }
       }
     }
   ]

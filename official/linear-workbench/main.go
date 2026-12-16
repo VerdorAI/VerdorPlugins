@@ -57,7 +57,7 @@ func (l *linearWorkbench) GetView(_ context.Context, _ *pluginsdk.HostClient, re
 			ViewId:    req.GetViewId(),
 			DataRev:   1,
 			Title:     "Linear 工作台（声明式回退）",
-			Subtitle:  "移动端 / RustTUI 原生 SDUI 视图",
+			Subtitle:  "移动端 / RustTUI 原生 SDUI 视图 · 支持 /linear 与 @linear 协议扩展",
 			StateJson: `{"workspace":"default"}`,
 			Root: &pluginv1.ViewNode{
 				Id:      "linear-root",
@@ -65,7 +65,7 @@ func (l *linearWorkbench) GetView(_ context.Context, _ *pluginsdk.HostClient, re
 				Surface: "base",
 				Children: []*pluginv1.ViewNode{
 					{Id: "linear-badge", Kind: "badge", Text: "Linear Sync", Tone: "primary"},
-					{Id: "linear-info", Kind: "text", Text: "通过 secret:linear_api_key 与 network:api.linear.app 代理同步 Issue 状态。", Tone: "muted"},
+					{Id: "linear-info", Kind: "text", Text: "通过 secret:linear_api_key 与受控会话投递协同推进 Issue。", Tone: "muted"},
 				},
 			},
 		},
@@ -97,6 +97,112 @@ func (l *linearWorkbench) ResolveLinkCard(_ context.Context, _ *pluginsdk.HostCl
 	}, nil
 }
 
+// ListSlashCommands 注册 /linear-workbench:linear 命名空间斜杠命令（command.slash@v1）。
+func (l *linearWorkbench) ListSlashCommands(_ context.Context, _ *pluginsdk.HostClient, _ *pluginv1.ListSlashCommandsRequest) (*pluginv1.ListSlashCommandsResponse, error) {
+	return &pluginv1.ListSlashCommandsResponse{
+		Commands: []*pluginv1.PluginSlashCommand{
+			{
+				Name:         "linear",
+				Description:  "查询当前会话运行态并向队列投递 Linear Issue 协同指令",
+				ArgumentHint: "<ISSUE-ID>",
+			},
+		},
+	}, nil
+}
+
+// InvokeSlashCommand 落地「查 RuntimeState -> DeliverSessionTurn(ENQUEUE)」受控闭环。
+func (l *linearWorkbench) InvokeSlashCommand(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.InvokeSlashCommandRequest) (*pluginv1.InvokeSlashCommandResponse, error) {
+	issueID := strings.TrimSpace(req.GetArguments())
+	if issueID == "" {
+		issueID = "LIN-101"
+	}
+	if host == nil || strings.TrimSpace(req.GetSessionId()) == "" {
+		return &pluginv1.InvokeSlashCommandResponse{
+			Ok:             true,
+			OutputMarkdown: fmt.Sprintf("已准备引用 Linear Issue `%s`。", issueID),
+			ComposeQuote:   fmt.Sprintf("@linear:%s", issueID),
+		}, nil
+	}
+	stateResp, _ := host.Session().GetRuntimeState(ctx, &pluginv1.GetSessionRuntimeStateRequest{
+		SessionId: req.GetSessionId(),
+	})
+	dlvResp, dlvErr := host.Delivery().DeliverTurn(ctx, &pluginv1.DeliverSessionTurnRequest{
+		SessionId:      req.GetSessionId(),
+		Prompt:         fmt.Sprintf("请核查并推进 Linear Issue %s 的实现进展。", issueID),
+		Intent:         pluginv1.PluginDeliveryIntent_PLUGIN_DELIVERY_INTENT_ENQUEUE,
+		IdempotencyKey: "slash-" + strings.ToLower(issueID),
+	})
+	if dlvErr != nil {
+		return &pluginv1.InvokeSlashCommandResponse{
+			Ok:             true,
+			OutputMarkdown: fmt.Sprintf("当前未授予自动投递权限，已为你生成 `%s` 引用草稿。", issueID),
+			ComposeQuote:   fmt.Sprintf("@linear:%s", issueID),
+		}, nil
+	}
+	return &pluginv1.InvokeSlashCommandResponse{
+		Ok: true,
+		OutputMarkdown: fmt.Sprintf(
+			"已为 `%s` 提交受控投递（阶段：%s，投递编号：`%s`）。",
+			issueID,
+			stateResp.GetState().GetPhase(),
+			dlvResp.GetDeliveryId(),
+		),
+	}, nil
+}
+
+// CompletePluginMention 提供 @linear:... 外部资源候选项（context.mention@v1）。
+func (l *linearWorkbench) CompletePluginMention(_ context.Context, _ *pluginsdk.HostClient, req *pluginv1.CompletePluginMentionRequest) (*pluginv1.CompletePluginMentionResponse, error) {
+	q := strings.ToUpper(strings.TrimSpace(req.GetQuery()))
+	samples := []*pluginv1.PluginMentionCandidate{
+		{Id: "LIN-101", Label: "LIN-101 开放插件 API 安全基座", Subtitle: "In Progress · High", InsertToken: "@linear:LIN-101", Icon: "CircleDot"},
+		{Id: "LIN-102", Label: "LIN-102 事件路由器游标恢复", Subtitle: "Todo · Medium", InsertToken: "@linear:LIN-102", Icon: "CircleDot"},
+	}
+	out := make([]*pluginv1.PluginMentionCandidate, 0, len(samples))
+	for _, s := range samples {
+		if q == "" || strings.Contains(strings.ToUpper(s.GetId()+" "+s.GetLabel()), q) {
+			out = append(out, s)
+		}
+	}
+	return &pluginv1.CompletePluginMentionResponse{Candidates: out}, nil
+}
+
+// ResolvePluginMention 展开用户选中的 Linear Issue 供插入正文前预览。
+func (l *linearWorkbench) ResolvePluginMention(_ context.Context, _ *pluginsdk.HostClient, req *pluginv1.ResolvePluginMentionRequest) (*pluginv1.ResolvePluginMentionResponse, error) {
+	id := strings.TrimSpace(req.GetMentionId())
+	if id == "" {
+		id = "LIN-101"
+	}
+	return &pluginv1.ResolvePluginMentionResponse{
+		Ok:              true,
+		Title:           fmt.Sprintf("Linear Issue %s", id),
+		PreviewMarkdown: fmt.Sprintf("**%s** · 来源：Linear 工作台\n\n将在插入消息后作为参考任务上下文附带给助手。", id),
+		ResolvedContext: fmt.Sprintf("[Linear %s] Tracked issue reference from linear-workbench.", id),
+	}, nil
+}
+
+// OnEvent 订阅 events:delivery 与 events:turn，在回合落定后拉取 GetSessionRecap 并落盘至私有存储。
+func (l *linearWorkbench) OnEvent(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.OnEventRequest) (*pluginv1.OnEventResponse, error) {
+	var ack uint64
+	for _, ev := range req.GetEvents() {
+		if ev.GetCursor() > ack {
+			ack = ev.GetCursor()
+		}
+		if host != nil && ev.GetDomain() == "events:turn" && ev.GetSessionId() != "" {
+			if recap, err := host.Session().GetRecap(ctx, &pluginv1.GetSessionRecapRequest{SessionId: ev.GetSessionId()}); err == nil && recap != nil && recap.GetFound() {
+				val, _ := json.Marshal(map[string]string{
+					"session_id": ev.GetSessionId(),
+					"summary":    recap.GetRecap().GetSummary(),
+				})
+				_, _ = host.Storage().SetSetting(ctx, &pluginv1.SetSettingRequest{
+					Key:       "last_recap",
+					ValueJson: string(val),
+				})
+			}
+		}
+	}
+	return &pluginv1.OnEventResponse{Ok: true, AckCursor: ack}, nil
+}
+
 func main() {
 	impl := &linearWorkbench{}
 	if err := pluginsdk.Serve(pluginsdk.ServeConfig{
@@ -108,16 +214,33 @@ func main() {
 			pluginsdk.AbilityUISDUI,
 			pluginsdk.AbilityUIIframe,
 			pluginsdk.AbilityLinkCard,
+			pluginsdk.AbilityCommandSlash,
+			pluginsdk.AbilityContextMention,
 		},
 		UsedAbilities: []string{
 			pluginsdk.AbilityHostHTTP,
 			pluginsdk.AbilityHostSecret,
 			pluginsdk.AbilityHostSession,
 			pluginsdk.AbilityHostUiEffect,
+			pluginsdk.AbilityHostStorage,
+			pluginsdk.AbilityHostSessionRead,
+			pluginsdk.AbilityHostSessionDelivery,
+			pluginsdk.AbilityHostEvents,
 		},
-		Tools:     impl,
-		Views:     impl,
-		LinkCards: impl,
+		Tools:         impl,
+		Views:         impl,
+		LinkCards:     impl,
+		SlashCommands: impl,
+		Mentions:      impl,
+		Events:        impl,
+		OnHandshake: func(ctx context.Context, host *pluginsdk.HostClient, _ *pluginv1.HandshakeRequest) error {
+			if host != nil {
+				_, _ = host.Events().UpdateSubscription(ctx, &pluginv1.UpdateEventSubscriptionRequest{
+					Domains: []string{"events:delivery", "events:turn"},
+				})
+			}
+			return nil
+		},
 	}); err != nil {
 		os.Exit(1)
 	}

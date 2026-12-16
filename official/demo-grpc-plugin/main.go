@@ -309,6 +309,47 @@ func (p *demoGrpcPlugin) GetBoardStatus(_ context.Context, _ *pluginsdk.HostClie
 	}, nil
 }
 
+func (p *demoGrpcPlugin) OnEvent(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.OnEventRequest) (*pluginv1.OnEventResponse, error) {
+	var ack uint64
+	for _, ev := range req.GetEvents() {
+		if ev.GetCursor() > ack {
+			ack = ev.GetCursor()
+		}
+	}
+	if host != nil && ack > 0 {
+		_, _ = host.Storage().EmitLog(ctx, &pluginv1.EmitPluginLogRequest{
+			Level:   pluginv1.PluginLogLevel_PLUGIN_LOG_LEVEL_INFO,
+			Message: fmt.Sprintf("demo-grpc-plugin acknowledged events through cursor %d", ack),
+		})
+	}
+	return &pluginv1.OnEventResponse{Ok: true, AckCursor: ack}, nil
+}
+
+func (p *demoGrpcPlugin) ListSlashCommands(_ context.Context, _ *pluginsdk.HostClient, _ *pluginv1.ListSlashCommandsRequest) (*pluginv1.ListSlashCommandsResponse, error) {
+	return &pluginv1.ListSlashCommandsResponse{
+		Commands: []*pluginv1.PluginSlashCommand{
+			{Name: "tasks", Description: "列出 Demo 工作台中的任务并保存最近访问游标", ArgumentHint: "[filter]"},
+		},
+	}, nil
+}
+
+func (p *demoGrpcPlugin) InvokeSlashCommand(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.InvokeSlashCommandRequest) (*pluginv1.InvokeSlashCommandResponse, error) {
+	if host != nil {
+		val, _ := json.Marshal(map[string]string{"last_filter": strings.TrimSpace(req.GetArguments())})
+		_, _ = host.Storage().SetSetting(ctx, &pluginv1.SetSettingRequest{
+			Key:       "last_slash_filter",
+			ValueJson: string(val),
+		})
+	}
+	p.mu.Lock()
+	count := len(p.tasks)
+	p.mu.Unlock()
+	return &pluginv1.InvokeSlashCommandResponse{
+		Ok:             true,
+		OutputMarkdown: fmt.Sprintf("Demo 工作台当前共有 **%d** 条任务。", count),
+	}, nil
+}
+
 // ==============================
 // 进程入口
 // ==============================
@@ -326,17 +367,22 @@ func main() {
 			pluginsdk.AbilityUITuiCanvas,
 			pluginsdk.AbilityLinkCard,
 			pluginsdk.AbilityBoardStatus,
+			pluginsdk.AbilityCommandSlash,
 		},
 		UsedAbilities: []string{
 			pluginsdk.AbilityHostSecret,
 			pluginsdk.AbilityHostSession,
 			pluginsdk.AbilityHostUiEffect,
+			pluginsdk.AbilityHostStorage,
+			pluginsdk.AbilityHostEvents,
 		},
-		Tools:       impl,
-		Views:       impl,
-		LinkCards:   impl,
-		TuiCanvas:   impl,
-		BoardStatus: impl,
+		Tools:         impl,
+		Views:         impl,
+		LinkCards:     impl,
+		TuiCanvas:     impl,
+		BoardStatus:   impl,
+		Events:        impl,
+		SlashCommands: impl,
 	}); err != nil {
 		os.Exit(1)
 	}

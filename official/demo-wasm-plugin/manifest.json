@@ -15,15 +15,20 @@
       "ai.tools@v1",
       "ui.right_side@v1",
       "ui.sdui@v1",
-      "link.card@v1"
+      "link.card@v1",
+      "command.slash@v1"
     ],
     "uses": [
       "host.http@v1",
-      "host.ui_effect@v1"
+      "host.ui_effect@v1",
+      "host.storage@v1",
+      "host.events@v1"
     ]
   },
   "permissions": [
-    "network:example.com"
+    "network:example.com",
+    "storage:own",
+    "events:turn"
   ],
   "links": [
     {

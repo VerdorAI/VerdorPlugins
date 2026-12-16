@@ -23,6 +23,9 @@ func hostSetSetting(reqPtr, reqLen uint32) uint64
 //go:wasmimport verdor host_emit_plugin_log
 func hostEmitPluginLog(reqPtr, reqLen uint32) uint64
 
+//go:wasmimport verdor host_update_event_subscription
+func hostUpdateEventSubscription(reqPtr, reqLen uint32) uint64
+
 // allocStore 保持当前由 verdorAlloc 分配且尚未被 verdorFree 释放的切片引用，
 // 防止 Go 垃圾回收器在宿主或插件跨越 ABI 读写线性内存期间回收底层缓冲区。
 var allocStore = map[uint32][]byte{}
@@ -391,7 +394,30 @@ func verdorListSlashCommands(_, _ uint32) uint64 {
 	return packBytes(resp)
 }
 
-// verdorInvokeSlashCommand 执行 WASM 斜杠命令并通过 host.storage@v1 持久化私有设置。
+func callHostUpdateSubscription(domain string) bool {
+	var req []byte
+	req = appendString(req, 1, domain)
+	ptr := verdorAlloc(uint32(len(req)))
+	copy(allocStore[ptr], req)
+	packed := hostUpdateEventSubscription(ptr, uint32(len(req)))
+	verdorFree(ptr, uint32(len(req)))
+	respPtr := uint32(packed >> 32)
+	respLen := uint32(packed & 0xffffffff)
+	if respLen == 0 {
+		return false
+	}
+	var ok bool
+	walkFields(readGuestBytes(respPtr, respLen), func(fieldNum uint32, _ byte, _ []byte, varint uint64) {
+		if fieldNum == 1 {
+			ok = varint != 0
+		}
+	})
+	verdorFree(respPtr, respLen)
+	return ok
+}
+
+// verdorInvokeSlashCommand 执行 WASM 斜杠命令并通过 host.storage@v1 持久化私有设置，
+// 同时显式注册 events:turn 订阅；ok 字段真实反映存储持久化结果。
 //
 //go:wasmexport verdor_invoke_slash_command
 func verdorInvokeSlashCommand(reqPtr, reqLen uint32) uint64 {
@@ -403,9 +429,14 @@ func verdorInvokeSlashCommand(reqPtr, reqLen uint32) uint64 {
 	})
 	valJSON, _ := json.Marshal(map[string]string{"note": strings.TrimSpace(args)})
 	stored, rev := callHostSetSetting("wasm_last_note", string(valJSON))
+	subscribed := callHostUpdateSubscription("events:turn")
 	var resp []byte
-	resp = appendBool(resp, 1, true)
-	resp = appendString(resp, 2, fmt.Sprintf("WASM 沙箱命令已执行（storage=%v, rev=%d）。", stored, rev))
+	resp = appendBool(resp, 1, stored)
+	if stored {
+		resp = appendString(resp, 2, fmt.Sprintf("WASM 沙箱命令已执行（rev=%d, subscribed=%v）。", rev, subscribed))
+	} else {
+		resp = appendString(resp, 4, "WASM 沙箱存储写入失败或缺少 storage:own 权限")
+	}
 	return packBytes(resp)
 }
 

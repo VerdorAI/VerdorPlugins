@@ -292,9 +292,14 @@ func main() {
 		CommitMessage: impl,
 		OnHandshake: func(ctx context.Context, host *pluginsdk.HostClient, _ *pluginv1.HandshakeRequest) error {
 			if host != nil {
-				_, _ = host.Events().UpdateSubscription(ctx, &pluginv1.UpdateEventSubscriptionRequest{
+				if resp, err := host.Events().UpdateSubscription(ctx, &pluginv1.UpdateEventSubscriptionRequest{
 					Domains: []string{"events:workspace"},
-				})
+				}); err != nil || (resp != nil && !resp.GetOk()) {
+					_, _ = host.Storage().EmitLog(ctx, &pluginv1.EmitPluginLogRequest{
+						Level:   pluginv1.PluginLogLevel_PLUGIN_LOG_LEVEL_WARN,
+						Message: fmt.Sprintf("github-bridge events:workspace subscription degraded: err=%v", err),
+					})
+				}
 			}
 			return nil
 		},

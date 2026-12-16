@@ -336,10 +336,22 @@ func (p *demoGrpcPlugin) ListSlashCommands(_ context.Context, _ *pluginsdk.HostC
 func (p *demoGrpcPlugin) InvokeSlashCommand(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.InvokeSlashCommandRequest) (*pluginv1.InvokeSlashCommandResponse, error) {
 	if host != nil {
 		val, _ := json.Marshal(map[string]string{"last_filter": strings.TrimSpace(req.GetArguments())})
-		_, _ = host.Storage().SetSetting(ctx, &pluginv1.SetSettingRequest{
+		setResp, err := host.Storage().SetSetting(ctx, &pluginv1.SetSettingRequest{
 			Key:       "last_slash_filter",
 			ValueJson: string(val),
 		})
+		if err != nil || (setResp != nil && !setResp.GetOk()) {
+			errMsg := "failed to persist last_slash_filter"
+			if err != nil {
+				errMsg = err.Error()
+			} else if setResp != nil && setResp.GetError() != nil {
+				errMsg = setResp.GetError().GetMessage()
+			}
+			return &pluginv1.InvokeSlashCommandResponse{
+				Ok:           false,
+				ErrorMessage: errMsg,
+			}, nil
+		}
 	}
 	p.mu.Lock()
 	count := len(p.tasks)
@@ -383,6 +395,19 @@ func main() {
 		BoardStatus:   impl,
 		Events:        impl,
 		SlashCommands: impl,
+		OnHandshake: func(ctx context.Context, host *pluginsdk.HostClient, _ *pluginv1.HandshakeRequest) error {
+			if host != nil {
+				if resp, err := host.Events().UpdateSubscription(ctx, &pluginv1.UpdateEventSubscriptionRequest{
+					Domains: []string{"events:turn"},
+				}); err != nil || (resp != nil && !resp.GetOk()) {
+					_, _ = host.Storage().EmitLog(ctx, &pluginv1.EmitPluginLogRequest{
+						Level:   pluginv1.PluginLogLevel_PLUGIN_LOG_LEVEL_WARN,
+						Message: fmt.Sprintf("demo-grpc-plugin events:turn subscription degraded: err=%v", err),
+					})
+				}
+			}
+			return nil
+		},
 	}); err != nil {
 		os.Exit(1)
 	}

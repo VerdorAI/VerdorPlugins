@@ -55,6 +55,58 @@ USES_ABILITIES = {
     "host.events@v1",
 }
 
+FIXED_PERMISSIONS = {
+    "ui:open_tab",
+    "ui:open_sheet",
+    "ui:toast",
+    "ui:compose_quote",
+    "storage:own",
+    "session:send",
+    "session:context",
+    "session:state",
+    "session:list",
+    "session:recap",
+    "session:commands",
+    "subsession:read",
+    "session:deliver",
+    "session:delivery_read",
+    "session:queue_read",
+    "project:read",
+    "workspace:list",
+    "workspace:read",
+    "workspace:mention",
+    "workspace:write",
+    "workspace:create",
+    "git:status",
+    "git:diff",
+    "git:worktrees",
+    "git:stage",
+    "git:commit",
+    "git:worktree_create",
+    "usage:project",
+    "usage:global",
+    "quota:read",
+    "quota:refresh",
+    "catalog:read",
+    "skills:list",
+    "skills:read",
+    "mcp:catalog",
+    "background:status",
+    "events:session",
+    "events:runtime",
+    "events:turn",
+    "events:delivery",
+    "events:subsession",
+    "events:workspace",
+    "events:project",
+    "events:quota",
+    "events:catalog",
+    "events:background",
+    "events:approval",
+}
+NETWORK_PERM_RE = re.compile(r"^network:[a-zA-Z0-9.-]+(:[0-9]+)?$")
+SECRET_PERM_RE = re.compile(r"^secret:[a-zA-Z0-9_.-]+$")
+
 VALID_PLATFORMS = {
     "any",
     "darwin/arm64",
@@ -171,6 +223,12 @@ def validate_manifest(plugin_dir: Path, manifest: dict[str, Any], allow_reserved
                     errs.append(f"{rel}/manifest.json: permissions 含非法空项 {perm!r}")
                 elif perm.strip().lower().startswith("events:") and "*" in perm:
                     errs.append(f"{rel}/manifest.json: 禁止使用事件通配符权限 {perm!r}，请声明具体事件域")
+                elif (
+                    perm not in FIXED_PERMISSIONS
+                    and not NETWORK_PERM_RE.match(perm)
+                    and not SECRET_PERM_RE.match(perm)
+                ):
+                    errs.append(f"{rel}/manifest.json: 未知或非法权限声明 {perm!r}（须对齐 Daemon 规范权限词典）")
 
     right_side = manifest.get("rightSide")
     if right_side is not None:

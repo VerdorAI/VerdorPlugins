@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-diagram",
+  "displayName": "流程图产物（Mermaid 示例）",
+  "version": "0.1.0",
+  "description": "官方最小 artifact.type@v1 示例插件，注册 diagram 流程图产物类型，提供 Mermaid 写作规范渐进披露、内容校验、语义差异、迁移导出与跨端 SDUI 预览。",
+  "runtime": {
+    "kind": "grpc",
+    "entrypoint": "./bin/plugin-server",
+    "keepAlive": false,
+    "minHostProtocol": 1
+  },
+  "abilities": {
+    "provides": [
+      "artifact.type@v1",
+      "ui.sdui@v1"
+    ],
+    "uses": [
+      "host.artifact@v1"
+    ]
+  },
+  "permissions": [
+    "artifact:read",
+    "artifact:write"
+  ],
+  "artifactTypes": [
+    {
+      "typeName": "diagram",
+      "displayName": "流程图",
+      "description": "使用 Mermaid 语法描述流程图、时序图、状态图与架构关系图，支持内容校验、语义差异对比与跨端预览。",
+      "formatVersion": 1,
+      "entryFile": "diagram.mmd",
+      "guidance": "# 流程图产物写作规范（Mermaid）\n\n- 入口文件固定为 `diagram.mmd`（UTF-8 纯文本），首条有效语句必须为合法的 Mermaid 图表声明头（如 `flowchart TD`、`graph LR`、`sequenceDiagram`、`stateDiagram-v2`、`classDiagram`、`erDiagram`、`gantt`、`mindmap`）。\n- 含括号、冒号、引号或中文标点的节点标签应使用双引号包裹，例如 `nodeA[\"用户请求 (HTTPS)\"]`。\n- 禁止在图表中嵌入 `<script>` 或外部远程脚本，保持图表结构精简清晰。\n- 需要详细语法示例时，可按需读取参考页 `flowchart` 或 `sequence`。",
+      "references": [
+        {
+          "name": "flowchart",
+          "title": "流程图与架构图语法参考",
+          "path": "references/flowchart.md"
+        },
+        {
+          "name": "sequence",
+          "title": "时序图与状态图语法参考",
+          "path": "references/sequence.md"
+        }
+      ],
+      "viewer": {
+        "kind": "sdui"
+      }
+    }
+  ]
+}

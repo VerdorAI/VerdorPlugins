@@ -204,6 +204,97 @@
     },
     {
       "schemaVersion": 1,
+      "id": "verdor/demo-diagram",
+      "section": "plugins",
+      "kind": "grpc_plugin",
+      "displayName": "流程图产物（Mermaid 示例）",
+      "summary": "官方最小 artifact.type@v1 示例插件，示范自定义流程图产物类型注册、渐进披露、校验、差异对比与 SDUI 预览",
+      "author": "VerdorAI Official",
+      "categories": [
+        "template",
+        "productivity"
+      ],
+      "tags": [
+        "artifact",
+        "diagram",
+        "mermaid",
+        "grpc",
+        "sdui",
+        "template"
+      ],
+      "license": "MIT",
+      "homepage": "https://verdor.dev",
+      "repository": "https://github.com/VerdorAI/VerdorPlugins",
+      "overviewMarkdown": "# `demo-diagram` · 官方最小 `artifact.type@v1` 流程图产物示例插件\n\n`demo-diagram` 是幽篁（Verdor）产物子系统（`design/0071`、`spec/0005` §4.3）的最小开放产物类型插件参考实现，示范外部 gRPC 子进程插件如何注册自定义产物类型 `diagram`（流程图）并与宿主安全交互：\n\n- **开放产物类型扩展（`artifact.type@v1`）**：\n  - 在 `manifest.json` 通过 `camelCase` 字段 `artifactTypes[]` 注册 `typeName: \"diagram\"`（入口文件 `diagram.mmd`、`formatVersion: 1`、`viewer: { kind: \"sdui\" }`）；\n  - 实现 `GetArtifactTypeGuidance` 渐进式披露 Mermaid 写作规范与按需参考页（`flowchart`、`sequence`），不污染常驻对话上下文；\n  - 实现 `ValidateArtifact` 校验入口文件 `diagram.mmd` 存在、为合法 UTF-8 且包含有效 Mermaid 声明头与闭合子图；\n  - 实现 `DiffArtifact` 计算版本间行级与节点级语义差异；\n  - 实现 `MigrateArtifact`（兼容旧版 `v0 -> v1` 规范化并在不支持目标版本时安全保留旧版）与 `ExportArtifact`（返回 `blob_sha256`、`mime_type` 与建议文件名）。\n- **声明式跨端预览（`ui.sdui@v1` + `host.artifact@v1`）**：\n  - 遵循最小权限原则，显式申请 `artifact:read`（读取产物版本与分片）与 `artifact:write`（导出 Markdown 时经 `UploadBlobChunk` 写入导出产物 Blob），遵守 Default-Deny 敏感权限门禁；\n  - 响应标准产物视图标识 `view_id = \"artifact:<artifact_id>@v<version>\"`，通过全 Unary 宿主回调 `host.Artifact().GetScopedArtifactVersion` 与 `ReadBlobChunk` 分片读取 `diagram.mmd` 并构建纯语义 Token 的 SDUI 预览卡片（零硬编码色值）；\n  - 当插件被停用或卸载时，宿主自动降级展示历史产物的原始文件清单与源码预览。\n\n## 构建与本地安装\n\n```bash\nmkdir -p ~/.verdor/daemon/plugins/demo-diagram/bin\nCGO_ENABLED=0 go build -o ~/.verdor/daemon/plugins/demo-diagram/bin/plugin-server ./official/demo-diagram/cmd/plugin-server\ncp official/demo-diagram/manifest.json ~/.verdor/daemon/plugins/demo-diagram/\ncp -R official/demo-diagram/references ~/.verdor/daemon/plugins/demo-diagram/\n```\n\n## 运行单元测试\n\n```bash\ngo test -v ./official/demo-diagram/...\n```",
+      "trustTier": "T3",
+      "verificationBadge": "official",
+      "latestVersion": "0.1.0",
+      "updatedAt": "2026-12-12T00:00:00Z",
+      "status": "live",
+      "hasScripts": false,
+      "compat": {
+        "minDaemonVersion": "0.1.0",
+        "minPluginProtocol": 1
+      },
+      "abilities": {
+        "provides": [
+          "artifact.type@v1",
+          "ui.sdui@v1"
+        ],
+        "uses": [
+          "host.artifact@v1"
+        ]
+      },
+      "permissions": [
+        "artifact:read",
+        "artifact:write"
+      ],
+      "mcpServers": [],
+      "envRequirements": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishedAt": "2026-12-12T00:00:00Z",
+          "status": "live",
+          "minDaemonVersion": "0.1.0",
+          "minPluginProtocol": 1,
+          "artifacts": [
+            {
+              "target": "darwin-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-diagram-0.1.0-darwin-arm64.zip",
+              "sha256": "4452701affbf7c1bdeabd32ffdc75d0e0c0dba041c280eb73053823b823f23d2"
+            },
+            {
+              "target": "darwin-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-diagram-0.1.0-darwin-amd64.zip",
+              "sha256": "4452701affbf7c1bdeabd32ffdc75d0e0c0dba041c280eb73053823b823f23d2"
+            },
+            {
+              "target": "linux-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-diagram-0.1.0-linux-amd64.zip",
+              "sha256": "4452701affbf7c1bdeabd32ffdc75d0e0c0dba041c280eb73053823b823f23d2"
+            },
+            {
+              "target": "linux-arm64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-diagram-0.1.0-linux-arm64.zip",
+              "sha256": "4452701affbf7c1bdeabd32ffdc75d0e0c0dba041c280eb73053823b823f23d2"
+            },
+            {
+              "target": "windows-amd64",
+              "format": "vpkg_zip",
+              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-diagram-0.1.0-windows-amd64.zip",
+              "sha256": "4452701affbf7c1bdeabd32ffdc75d0e0c0dba041c280eb73053823b823f23d2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
       "id": "verdor/demo-grpc-plugin",
       "section": "plugins",
       "kind": "grpc_plugin",

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-diagram",
+  "name": "流程图产物（Mermaid 示例）",
+  "summary": "官方最小 artifact.type@v1 示例插件，示范自定义流程图产物类型注册、渐进披露、校验、差异对比与 SDUI 预览",
+  "channel": "official",
+  "categories": ["template", "productivity"],
+  "tags": ["artifact", "diagram", "mermaid", "grpc", "sdui", "template"],
+  "author": {
+    "name": "VerdorAI Official",
+    "github": "VerdorAI",
+    "url": "https://verdor.dev"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/VerdorAI/VerdorPlugins",
+  "homepage": "https://verdor.dev",
+  "verified": true,
+  "installable": true,
+  "minDaemonVersion": "0.1.0",
+  "platforms": [
+    "darwin/arm64",
+    "darwin/amd64",
+    "linux/amd64",
+    "linux/arm64",
+    "windows/amd64"
+  ],
+  "source": {
+    "type": "monorepo",
+    "path": "official/demo-diagram"
+  },
+  "manifestPath": "./manifest.json"
+}

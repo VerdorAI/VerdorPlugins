@@ -401,6 +401,8 @@ def convert_legacy_plugin_to_market_item(entry: dict[str, Any], root: Path = ROO
         section, kind = "plugins", "wasm_plugin"
     elif runtime_kind == "mcp":
         section, kind = "mcp_skills", "mcp_server"
+    elif runtime_kind == "assets":
+        section, kind = "plugins", "bundle_plugin"
     else:
         section, kind = "plugins", "grpc_plugin"
 

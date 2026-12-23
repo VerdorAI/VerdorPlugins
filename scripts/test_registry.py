@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import market_registry as mr
+import registry as reg
 
 
 class MarketSecurityGatesTest(unittest.TestCase):
@@ -144,6 +145,304 @@ class MarketSecurityGatesTest(unittest.TestCase):
             assert item is not None
             self.assertTrue(item["hasScripts"])
             self.assertEqual(item["trustTier"], "T3")
+
+
+class ArtifactManifestValidationTest(unittest.TestCase):
+    def _base_manifest(self, plugin_id: str = "demo-diagram") -> dict:
+        return {
+            "schemaVersion": 1,
+            "id": plugin_id,
+            "displayName": "流程图产物示例",
+            "version": "0.1.0",
+            "runtime": {
+                "kind": "grpc",
+                "entrypoint": "./bin/plugin-server",
+                "minHostProtocol": 1,
+            },
+            "abilities": {
+                "provides": ["artifact.type@v1", "ui.sdui@v1"],
+                "uses": ["host.artifact@v1"],
+            },
+            "permissions": ["artifact:read"],
+            "artifactTypes": [
+                {
+                    "typeName": "diagram",
+                    "displayName": "流程图",
+                    "description": "Mermaid 流程图产物",
+                    "formatVersion": 1,
+                    "entryFile": "diagram.mmd",
+                    "guidance": "# 流程图规范",
+                    "references": [
+                        {
+                            "name": "flowchart",
+                            "title": "流程图语法参考",
+                            "path": "references/flowchart.md",
+                        }
+                    ],
+                    "viewer": {"kind": "sdui"},
+                }
+            ],
+        }
+
+    def test_valid_artifact_type_manifest_and_schema_alignment(self) -> None:
+        schema = json.loads((reg.ROOT / "schemas" / "manifest.schema.json").read_text(encoding="utf-8"))
+        self.assertIn("assets", schema["properties"]["runtime"]["properties"]["kind"]["enum"])
+        self.assertIn("artifact.type@v1", schema["properties"]["abilities"]["properties"]["provides"]["items"]["enum"])
+        self.assertIn("host.artifact@v1", schema["properties"]["abilities"]["properties"]["uses"]["items"]["enum"])
+        perm_enum = schema["properties"]["permissions"]["items"]["oneOf"][0]["enum"]
+        for perm in ("artifact:read", "artifact:write", "artifact:comment"):
+            self.assertIn(perm, perm_enum)
+        self.assertNotIn("artifact:*", perm_enum)
+        self.assertNotIn("artifact:erase", perm_enum)
+        at_schema = schema["properties"]["artifactTypes"]["items"]
+        self.assertFalse(at_schema["additionalProperties"])
+        self.assertEqual(at_schema["properties"]["viewer"]["properties"]["kind"]["enum"], ["sdui", "iframe", "fallback"])
+
+        with tempfile.TemporaryDirectory() as td:
+            pdir = Path(td) / "demo-diagram"
+            (pdir / "references").mkdir(parents=True)
+            (pdir / "references" / "flowchart.md").write_text("# Flowchart\n", encoding="utf-8")
+            manifest = self._base_manifest()
+            manifest["permissions"] = ["artifact:read", "artifact:write", "artifact:comment"]
+            errs = reg.validate_manifest(pdir, manifest, allow_reserved=False, check_local_ui=True)
+            self.assertEqual(errs, [])
+
+    def test_rejects_mcp_and_assets_runtime_for_artifact_abilities(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            for kind in ("mcp", "assets"):
+                pdir = Path(td) / f"bad-{kind}-type"
+                pdir.mkdir()
+                manifest = self._base_manifest(pdir.name)
+                manifest["runtime"] = {"kind": kind, **({"mcpServer": "fs"} if kind == "mcp" else {})}
+                manifest["abilities"] = {"provides": ["artifact.type@v1"], "uses": []}
+                manifest["permissions"] = []
+                errs = reg.validate_manifest(pdir, manifest, allow_reserved=False, check_local_ui=False)
+                self.assertTrue(any("artifact.type@v1" in e and kind in e for e in errs), errs)
+
+                pdir2 = Path(td) / f"bad-{kind}-host"
+                pdir2.mkdir()
+                manifest2 = self._base_manifest(pdir2.name)
+                manifest2["runtime"] = {"kind": kind, **({"mcpServer": "fs"} if kind == "mcp" else {})}
+                manifest2["abilities"] = {"provides": [], "uses": ["host.artifact@v1"]}
+                manifest2.pop("artifactTypes", None)
+                errs2 = reg.validate_manifest(pdir2, manifest2, allow_reserved=False, check_local_ui=False)
+                self.assertTrue(any("host.artifact@v1" in e and kind in e for e in errs2), errs2)
+
+            # 不声明 artifact 能力时，assets 运行时应被正常接受。
+            ok_assets = Path(td) / "ok-assets"
+            ok_assets.mkdir()
+            clean_assets = {
+                "schemaVersion": 1,
+                "id": "ok-assets",
+                "runtime": {"kind": "assets"},
+                "abilities": {"provides": [], "uses": []},
+            }
+            self.assertEqual(reg.validate_manifest(ok_assets, clean_assets, allow_reserved=False, check_local_ui=False), [])
+
+    def test_requires_non_empty_camel_case_artifact_types(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pdir = Path(td) / "missing-types"
+            pdir.mkdir()
+            manifest = self._base_manifest(pdir.name)
+            manifest.pop("artifactTypes")
+            errs = reg.validate_manifest(pdir, manifest, allow_reserved=False, check_local_ui=False)
+            self.assertTrue(any("artifactTypes" in e for e in errs), errs)
+
+            manifest["artifactTypes"] = []
+            errs_empty = reg.validate_manifest(pdir, manifest, allow_reserved=False, check_local_ui=False)
+            self.assertTrue(any("artifactTypes" in e for e in errs_empty), errs_empty)
+
+            # 拒绝 snake_case 字段名 artifact_types 与子项 snake_case 字段。
+            manifest_snake = self._base_manifest(pdir.name)
+            manifest_snake["artifact_types"] = manifest_snake.pop("artifactTypes")
+            errs_snake = reg.validate_manifest(pdir, manifest_snake, allow_reserved=False, check_local_ui=False)
+            self.assertTrue(any("camelCase" in e for e in errs_snake), errs_snake)
+
+            manifest_bad_key = self._base_manifest(pdir.name)
+            manifest_bad_key["artifactTypes"][0]["entry_file"] = "diagram.mmd"
+            errs_key = reg.validate_manifest(pdir, manifest_bad_key, allow_reserved=False, check_local_ui=False)
+            self.assertTrue(any("未允许字段" in e for e in errs_key), errs_key)
+
+    def test_rejects_builtin_and_reserved_artifact_type_names(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pdir = Path(td) / "bad-typename"
+            pdir.mkdir()
+            for forbidden in ("document", "web", "verdor-chart", "core-doc", "builtin-slide", "system-canvas"):
+                manifest = self._base_manifest(pdir.name)
+                manifest["artifactTypes"][0]["typeName"] = forbidden
+                errs = reg.validate_manifest(pdir, manifest, allow_reserved=False, check_local_ui=False)
+                self.assertTrue(any(forbidden in e for e in errs), f"{forbidden}: {errs}")
+                # 即使 allow_reserved=True 也不允许覆盖内置类型或使用保留前缀作为 typeName。
+                errs_reserved = reg.validate_manifest(pdir, manifest, allow_reserved=True, check_local_ui=False)
+                self.assertTrue(any(forbidden in e for e in errs_reserved), f"{forbidden}: {errs_reserved}")
+
+    def test_rejects_artifact_permission_wildcards_and_erase(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pdir = Path(td) / "bad-perms"
+            pdir.mkdir()
+            for bad_perm in ("artifact:*", "artifact:erase", "artifact:delete", "artifact:admin"):
+                manifest = self._base_manifest(pdir.name)
+                manifest["permissions"] = [bad_perm]
+                errs = reg.validate_manifest(pdir, manifest, allow_reserved=False, check_local_ui=False)
+                self.assertTrue(any(bad_perm in e for e in errs), f"{bad_perm}: {errs}")
+
+    def test_rejects_path_traversal_and_invalid_viewer_in_artifact_types(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pdir = Path(td) / "bad-paths"
+            pdir.mkdir()
+            for bad_path in ("../escape.mmd", "/etc/passwd", "sub\\..\\escape.mmd", "_verdor/internal.mmd"):
+                manifest = self._base_manifest(pdir.name)
+                manifest["artifactTypes"][0]["entryFile"] = bad_path
+                errs = reg.validate_manifest(pdir, manifest, allow_reserved=False, check_local_ui=False)
+                self.assertTrue(any("entryFile" in e for e in errs), f"{bad_path}: {errs}")
+
+            for bad_ref_path in ("../secret.md", "/abs/doc.md", "docs\\..\\secret.md"):
+                manifest = self._base_manifest(pdir.name)
+                manifest["artifactTypes"][0]["references"] = [{"name": "evil", "path": bad_ref_path}]
+                errs = reg.validate_manifest(pdir, manifest, allow_reserved=False, check_local_ui=False)
+                self.assertTrue(any("references[0].path" in e for e in errs), f"{bad_ref_path}: {errs}")
+
+            manifest_viewer = self._base_manifest(pdir.name)
+            manifest_viewer["artifactTypes"][0]["viewer"] = {"kind": "webview"}
+            errs_viewer = reg.validate_manifest(pdir, manifest_viewer, allow_reserved=False, check_local_ui=False)
+            self.assertTrue(any("viewer.kind" in e for e in errs_viewer), errs_viewer)
+
+    def test_rejects_missing_symlink_directory_and_escaping_reference_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            outside_file = root / "outside-secret.md"
+            outside_file.write_text("# Secret\n", encoding="utf-8")
+
+            pdir = root / "demo-diagram"
+            (pdir / "references").mkdir(parents=True)
+            real_ref = pdir / "references" / "real.md"
+            real_ref.write_text("# Real Reference\n", encoding="utf-8")
+
+            # 1. 缺失的 references[].path 在本地资产校验下必须被拦截。
+            manifest_missing = self._base_manifest(pdir.name)
+            manifest_missing["artifactTypes"][0]["references"] = [
+                {"name": "missing", "path": "references/does-not-exist.md"}
+            ]
+            errs_missing = reg.validate_manifest(pdir, manifest_missing, allow_reserved=False, check_local_ui=True)
+            self.assertTrue(any("references[0].path" in e and "缺失" in e for e in errs_missing), errs_missing)
+
+            # 2. 指向插件内部常规文件的符号链接必须被拦截。
+            in_link = pdir / "references" / "link-in.md"
+            os.symlink(real_ref, in_link)
+            manifest_in_link = self._base_manifest(pdir.name)
+            manifest_in_link["artifactTypes"][0]["references"] = [
+                {"name": "in-link", "path": "references/link-in.md"}
+            ]
+            errs_in_link = reg.validate_manifest(pdir, manifest_in_link, allow_reserved=False, check_local_ui=True)
+            self.assertTrue(any("references[0].path" in e and "符号链接" in e for e in errs_in_link), errs_in_link)
+
+            # 3. 指向插件目录之外的符号链接必须被同时拦截（逃逸 + 符号链接）。
+            out_link = pdir / "references" / "link-out.md"
+            os.symlink(outside_file, out_link)
+            manifest_out_link = self._base_manifest(pdir.name)
+            manifest_out_link["artifactTypes"][0]["references"] = [
+                {"name": "out-link", "path": "references/link-out.md"}
+            ]
+            errs_out_link = reg.validate_manifest(pdir, manifest_out_link, allow_reserved=False, check_local_ui=True)
+            self.assertTrue(any("逃逸插件目录" in e for e in errs_out_link), errs_out_link)
+            self.assertTrue(any("符号链接" in e for e in errs_out_link), errs_out_link)
+
+            # 4. 中间目录为符号链接（即便目标仍在插件目录内）必须被拦截。
+            os.symlink(pdir / "references", pdir / "ref-dir-link")
+            manifest_dir_link = self._base_manifest(pdir.name)
+            manifest_dir_link["artifactTypes"][0]["references"] = [
+                {"name": "dir-link", "path": "ref-dir-link/real.md"}
+            ]
+            errs_dir_link = reg.validate_manifest(pdir, manifest_dir_link, allow_reserved=False, check_local_ui=True)
+            self.assertTrue(any("references[0].path" in e and "符号链接" in e for e in errs_dir_link), errs_dir_link)
+
+            # 5. 指向目录而非常规文件必须被拦截。
+            manifest_is_dir = self._base_manifest(pdir.name)
+            manifest_is_dir["artifactTypes"][0]["references"] = [
+                {"name": "dir-not-file", "path": "references"}
+            ]
+            errs_is_dir = reg.validate_manifest(pdir, manifest_is_dir, allow_reserved=False, check_local_ui=True)
+            self.assertTrue(any("references[0].path" in e and "常规文件" in e for e in errs_is_dir), errs_is_dir)
+
+    def _write_test_plugin(
+        self,
+        root: Path,
+        channel: str,
+        plugin_id: str,
+        type_name: str,
+        *,
+        source_type: str = "monorepo",
+    ) -> None:
+        plugin_dir = root / channel / plugin_id
+        (plugin_dir / "references").mkdir(parents=True, exist_ok=True)
+        (plugin_dir / "README.md").write_text(f"# {plugin_id}\n", encoding="utf-8")
+        (plugin_dir / "references" / "flowchart.md").write_text("# Ref\n", encoding="utf-8")
+
+        manifest = self._base_manifest(plugin_id)
+        manifest["permissions"] = ["artifact:read", "artifact:write"]
+        manifest["artifactTypes"][0]["typeName"] = type_name
+        (plugin_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        listing = {
+            "schemaVersion": 1,
+            "id": plugin_id,
+            "name": plugin_id,
+            "summary": "测试插件",
+            "channel": channel,
+            "categories": ["productivity"],
+            "author": {"name": "Test"},
+            "license": "MIT",
+            "repository": "https://github.com/VerdorAI/VerdorPlugins",
+            "verified": channel == "official",
+            "installable": True,
+            "source": {"type": source_type, "path": f"{channel}/{plugin_id}"},
+            "manifestPath": "./manifest.json",
+        }
+        (plugin_dir / "listing.json").write_text(json.dumps(listing, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def test_rejects_duplicate_artifact_type_name_across_plugins(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "registry").mkdir(parents=True)
+            (root / "registry" / "categories.json").write_text(
+                json.dumps({"categories": [{"id": "productivity", "name": "效率"}]}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+            # 两个插件声明不同 typeName 时应校验通过。
+            self._write_test_plugin(root, "official", "plugin-alpha", "diagram")
+            self._write_test_plugin(root, "community", "plugin-beta", "wireframe")
+            entries, errs_ok = reg.collect_and_validate(root=root)
+            self.assertEqual(errs_ok, [])
+            self.assertEqual(len(entries), 2)
+
+            # 两个不同插件声明相同 typeName（小写一致）时必须被全局校验拦截。
+            self._write_test_plugin(root, "community", "plugin-beta", "diagram")
+            _, errs_dup = reg.collect_and_validate(root=root)
+            self.assertTrue(
+                any(
+                    "artifactTypes[].typeName" in e
+                    and "'diagram'" in e
+                    and "plugin-alpha" in e
+                    and "plugin-beta" in e
+                    for e in errs_dup
+                ),
+                errs_dup,
+            )
+
+            # 大小写不同但小写归一后相同（Diagram vs diagram）也必须被全局校验拦截。
+            self._write_test_plugin(root, "community", "plugin-beta", "Diagram")
+            _, errs_case_dup = reg.collect_and_validate(root=root)
+            self.assertTrue(
+                any(
+                    "artifactTypes[].typeName" in e
+                    and "'diagram'" in e
+                    and "plugin-alpha" in e
+                    and "plugin-beta" in e
+                    for e in errs_case_dup
+                ),
+                errs_case_dup,
+            )
 
 
 if __name__ == "__main__":

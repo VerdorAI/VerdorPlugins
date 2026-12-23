@@ -33,7 +33,7 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["grpc", "wasm", "mcp"]
+          "enum": ["grpc", "wasm", "mcp", "assets"]
         },
         "entrypoint": {
           "type": "string"
@@ -69,7 +69,8 @@
               "board.status@v1",
               "command.slash@v1",
               "context.mention@v1",
-              "git.commit_message@v1"
+              "git.commit_message@v1",
+              "artifact.type@v1"
             ]
           },
           "uniqueItems": true
@@ -91,7 +92,8 @@
               "host.project@v1",
               "host.usage@v1",
               "host.catalog@v1",
-              "host.events@v1"
+              "host.events@v1",
+              "host.artifact@v1"
             ]
           },
           "uniqueItems": true
@@ -150,7 +152,10 @@
               "events:quota",
               "events:catalog",
               "events:background",
-              "events:approval"
+              "events:approval",
+              "artifact:read",
+              "artifact:write",
+              "artifact:comment"
             ]
           },
           {
@@ -225,6 +230,62 @@
           "description": { "type": "string", "minLength": 1 },
           "requiresApproval": { "type": "boolean" },
           "inputSchema": { "type": "object" }
+        }
+      }
+    },
+    "artifactTypes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["typeName"],
+        "additionalProperties": false,
+        "properties": {
+          "typeName": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{1,47}$"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "formatVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "entryFile": {
+            "type": "string",
+            "minLength": 1
+          },
+          "guidance": {
+            "type": "string"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name"],
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "title": { "type": "string", "minLength": 1 },
+                "content": { "type": "string" },
+                "path": { "type": "string", "minLength": 1 }
+              }
+            }
+          },
+          "viewer": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["sdui", "iframe", "fallback"]
+              }
+            }
+          }
         }
       }
     }

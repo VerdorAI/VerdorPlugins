@@ -41,6 +41,7 @@
 
 | 插件 ID | 名称 | 运行时 | 开放能力（Provides） | 分类 | 文档 |
 | --- | --- | --- | --- | --- | --- |
+| `demo-diagram` | 流程图产物（Mermaid 示例） | `grpc` | `artifact.type@v1`, `ui.sdui@v1` | `template`, `productivity` | [查看](./official/demo-diagram/README.md) |
 | `demo-grpc-plugin` | Verdor Demo Workbench (gRPC) | `grpc` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `ui.iframe@v1`, `ui.tui_canvas@v1`, `link.card@v1`, `board.status@v1` | `template` | [查看](./official/demo-grpc-plugin/README.md) |
 | `demo-wasm-plugin` | Verdor Demo Sandbox (WASM) | `wasm` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `link.card@v1` | `template`, `sandbox` | [查看](./official/demo-wasm-plugin/README.md) |
 | `github-bridge` | GitHub 协同桥 | `grpc` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `link.card@v1`, `board.status@v1` | `developer-tools` | [查看](./official/github-bridge/README.md) |

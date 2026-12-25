@@ -93,7 +93,8 @@
               "host.usage@v1",
               "host.catalog@v1",
               "host.events@v1",
-              "host.artifact@v1"
+              "host.artifact@v1",
+              "host.auth@v1"
             ]
           },
           "uniqueItems": true
@@ -108,10 +109,14 @@
             "enum": [
               "ui:open_tab",
               "ui:open_sheet",
+              "ui:sheet",
               "ui:toast",
               "ui:compose_quote",
+              "ui:navigate",
+              "auth:account",
               "storage:own",
               "session:send",
+              "session:read",
               "session:context",
               "session:state",
               "session:list",
@@ -129,6 +134,7 @@
               "workspace:create",
               "git:status",
               "git:diff",
+              "git:history",
               "git:worktrees",
               "git:stage",
               "git:commit",
@@ -183,7 +189,9 @@
             "minItems": 1,
             "items": { "type": "string", "minLength": 1 }
           },
-          "icon": { "type": "string" }
+          "icon": { "type": "string" },
+          "openViewIdTemplate": { "type": "string", "maxLength": 256 },
+          "openSheet": { "type": "boolean" }
         }
       }
     },
@@ -196,6 +204,8 @@
         "icon": { "type": "string" },
         "uiMode": { "type": "string", "enum": ["declarative", "html"] },
         "entry": { "type": "string" },
+        "chromeMode": { "type": "string", "enum": ["default", "edge"] },
+        "keepAlive": { "type": "boolean" },
         "sheet": {
           "type": "object",
           "additionalProperties": false,
@@ -209,6 +219,26 @@
               "type": "number",
               "minimum": 0.45,
               "maximum": 0.8
+            }
+          }
+        },
+        "views": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": ["viewId"],
+            "additionalProperties": false,
+            "properties": {
+              "viewId": { "type": "string", "minLength": 1 },
+              "idPattern": { "type": "string" },
+              "slot": { "type": "string", "enum": ["compact", "sheet"] },
+              "chromeMode": { "type": "string", "enum": ["default", "edge"] },
+              "title": { "type": "string" },
+              "skeletonKind": { "type": "string" },
+              "staleAfterMs": { "type": "integer", "minimum": 0 },
+              "optimisticTitleTemplate": { "type": "string", "maxLength": 256 },
+              "optimisticSubtitleTemplate": { "type": "string", "maxLength": 256 }
             }
           }
         },

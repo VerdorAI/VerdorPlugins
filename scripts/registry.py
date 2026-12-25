@@ -75,15 +75,20 @@ USES_ABILITIES = {
     "host.catalog@v1",
     "host.events@v1",
     "host.artifact@v1",
+    "host.auth@v1",
 }
 
 FIXED_PERMISSIONS = {
     "ui:open_tab",
     "ui:open_sheet",
+    "ui:sheet",
     "ui:toast",
     "ui:compose_quote",
+    "ui:navigate",
+    "auth:account",
     "storage:own",
     "session:send",
+    "session:read",
     "session:context",
     "session:state",
     "session:list",
@@ -101,6 +106,7 @@ FIXED_PERMISSIONS = {
     "workspace:create",
     "git:status",
     "git:diff",
+    "git:history",
     "git:worktrees",
     "git:stage",
     "git:commit",
@@ -143,6 +149,8 @@ VALID_PLATFORMS = {
 
 MIN_SHEET_RATIO = 0.45
 MAX_SHEET_RATIO = 0.80
+MAX_REGISTERED_VIEWS = 16
+MAX_OPTIMISTIC_TEMPLATE_BYTES = 256
 HOST_PROTOCOL_VERSION = 1
 
 
@@ -256,6 +264,9 @@ def validate_manifest(
         elif kind == "assets":
             # 纯静态 Skill / 提示词资产包（可选附带内联 mcpServers），无需 entrypoint 或 mcpServer。
             pass
+        elif kind == "builtin":
+            if not allow_reserved:
+                errs.append(f"{rel}/manifest.json: runtime.kind='builtin' 仅允许官方内置插件通道")
         else:
             errs.append(f"{rel}/manifest.json: 不支持的 runtime.kind={kind!r}")
 
@@ -490,6 +501,27 @@ def validate_manifest(
                 ):
                     errs.append(f"{rel}/manifest.json: 未知或非法权限声明 {perm!r}（须对齐 Daemon 规范权限词典）")
 
+    links = manifest.get("links")
+    if links is not None:
+        if not isinstance(links, list):
+            errs.append(f"{rel}/manifest.json: links 必须为数组")
+        else:
+            for lidx, lr in enumerate(links):
+                if not isinstance(lr, dict):
+                    errs.append(f"{rel}/manifest.json: links[{lidx}] 必须为对象")
+                    continue
+                ovt = lr.get("openViewIdTemplate")
+                if ovt is not None:
+                    if not isinstance(ovt, str):
+                        errs.append(f"{rel}/manifest.json: links[{lidx}].openViewIdTemplate 必须为字符串")
+                    elif len(ovt.encode("utf-8")) > MAX_OPTIMISTIC_TEMPLATE_BYTES:
+                        errs.append(
+                            f"{rel}/manifest.json: links[{lidx}].openViewIdTemplate 超过 {MAX_OPTIMISTIC_TEMPLATE_BYTES} 字节上限"
+                        )
+                osheet = lr.get("openSheet")
+                if osheet is not None and not isinstance(osheet, bool):
+                    errs.append(f"{rel}/manifest.json: links[{lidx}].openSheet 必须为布尔值")
+
     right_side = manifest.get("rightSide")
     if right_side is not None:
         if not isinstance(right_side, dict):
@@ -498,6 +530,38 @@ def validate_manifest(
             ui_mode = right_side.get("uiMode")
             if ui_mode is not None and ui_mode not in ("declarative", "html"):
                 errs.append(f"{rel}/manifest.json: 非法 rightSide.uiMode={ui_mode!r}")
+            chrome_mode = right_side.get("chromeMode")
+            if chrome_mode is not None and chrome_mode not in ("default", "edge"):
+                errs.append(f"{rel}/manifest.json: 非法 rightSide.chromeMode={chrome_mode!r}（仅允许 default 或 edge）")
+            keep_alive = right_side.get("keepAlive")
+            if keep_alive is not None and not isinstance(keep_alive, bool):
+                errs.append(f"{rel}/manifest.json: rightSide.keepAlive 必须为布尔值")
+            views = right_side.get("views")
+            if views is not None:
+                if not isinstance(views, list):
+                    errs.append(f"{rel}/manifest.json: rightSide.views 必须为数组")
+                elif len(views) > MAX_REGISTERED_VIEWS:
+                    errs.append(f"{rel}/manifest.json: rightSide.views 数量 {len(views)} 超过上限 {MAX_REGISTERED_VIEWS}")
+                else:
+                    for vidx, view in enumerate(views):
+                        if not isinstance(view, dict):
+                            errs.append(f"{rel}/manifest.json: rightSide.views[{vidx}] 必须为对象")
+                            continue
+                        vid = view.get("viewId")
+                        if not isinstance(vid, str) or not vid.strip():
+                            errs.append(f"{rel}/manifest.json: rightSide.views[{vidx}].viewId 必须为非空字符串")
+                        vslot = view.get("slot")
+                        if vslot is not None and vslot not in ("compact", "sheet"):
+                            errs.append(f"{rel}/manifest.json: rightSide.views[{vidx}].slot={vslot!r} 仅允许 compact 或 sheet")
+                        for tkey in ("optimisticTitleTemplate", "optimisticSubtitleTemplate"):
+                            tval = view.get(tkey)
+                            if tval is not None:
+                                if not isinstance(tval, str):
+                                    errs.append(f"{rel}/manifest.json: rightSide.views[{vidx}].{tkey} 必须为字符串")
+                                elif len(tval.encode("utf-8")) > MAX_OPTIMISTIC_TEMPLATE_BYTES:
+                                    errs.append(
+                                        f"{rel}/manifest.json: rightSide.views[{vidx}].{tkey} 超过 {MAX_OPTIMISTIC_TEMPLATE_BYTES} 字节上限"
+                                    )
             if ui_mode == "html":
                 entry_rel = right_side.get("entry") or "./ui/index.html"
                 if not is_safe_relative(entry_rel):

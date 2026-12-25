@@ -89,7 +89,7 @@ make clean
 ## 约定
 
 1. **ID 与通道隔离**：`id` 必须匹配 `^[a-z][a-z0-9-]{1,47}$` 且与目录名、`listing.json`、`manifest.json` 一致；官方保留前缀 `verdor-*`、`core-*`、`builtin-*`、`system-*` 仅允许在 `official/builtin-catalog/`（`channel: "builtin"` 且 `installable: false`）使用。
-2. **Ability 方向与权限边界**：`abilities.provides` 仅限 `ai.tools@v1`、`ui.right_side@v1`、`ui.sdui@v1`、`ui.iframe@v1`、`ui.tui_canvas@v1`、`link.card@v1`、`board.status@v1`；`abilities.uses` 仅限 `host.http@v1`、`host.secret@v1`、`host.session@v1`、`host.ui_effect@v1`；`runtime.minHostProtocol` 上限为 `1`。
+2. **Ability 方向与权限边界**：`abilities.provides`（11 项，含 `artifact.type@v1`）与 `abilities.uses`（15 项，含 `host.artifact@v1` 与 `host.auth@v1`）共 26 项开放能力严格对齐 `VerdorDaemon` `spec/0005`（含 `rightSide` `chromeMode`/`keepAlive`/`views` 蓝图与 `links[]` 直开模板校验）；`runtime.minHostProtocol` 上限为 `1`。
 3. **HTML 视图与 Right Side 规范**：`rightSide.uiMode == "html"` 时 `entry` 须为插件目录内安全相对路径（`monorepo` 类型插件会强校验文件存在）；`rightSide.sheet.defaultWidthRatio` 须处于 `[0.45, 0.80]`；HTML 页面须消费宿主注入语义化 CSS Token（`--background`、`--primary`、`--verdor-ease` 等）。
 4. **安全与文件卫生**：仓库内禁止提交任何符号链接、硬编码凭据或闭源二进制产物（`.gitignore` 忽略 `dist/`、`**/bin/`、`**/wasm/`）；写操作 AI Tool 必须设置 `"requiresApproval": true`。
 5. **双 Go 模块分工**：根目录 [`go.mod`](./go.mod) 通过 `replace github.com/VerdorAI/VerdorDaemon => ../VerdorDaemon` 供各官方 `grpc` 插件复用 `pkg/pluginsdk` 与 `gen/verdor/plugin/v1`；[`official/demo-wasm-plugin/go.mod`](./official/demo-wasm-plugin/go.mod) 刻意保持零第三方依赖以便独立无网络构建 WASM。

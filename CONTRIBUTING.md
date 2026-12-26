@@ -1,6 +1,10 @@
 # 贡献与插件上架指南（Contributing to VerdorPlugins）
 
-欢迎向 **幽篁（Verdor，`verdor.dev`）插件市场** 贡献官方/社区插件、改进模板或完善元数据索引！
+**简体中文** · [English](./CONTRIBUTING.en.md)
+
+欢迎关注 **幽篁（Verdor，`verdor.dev`）插件市场**！
+
+> **当前阶段协作说明**：Verdor 主体软件尚处于完善期，**当前阶段暂缓接收外部 Pull Request**；如对插件能力、市场索引或官方参考插件有新功能设想或问题反馈，请先提交 **Issue** 审定。待主体完善后，本仓库将按下方规范正式开放 **社区插件上架（`community/`）** 与 **`Fix` 类型快速补丁 PR**（官方插件与市场基础设施的新特性仍遵循先提 Issue 审定再开发原则，避免多方不同想法导致软件臃肿与不可维护）。
 
 本仓库采用 **「官方源码与模板（`official/`） + 社区插件登记清单（`community/`） + 自动生成市场总索引（`registry/index.json`）」** 的混合组织模式。
 

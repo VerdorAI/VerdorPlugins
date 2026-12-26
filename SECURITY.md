@@ -1,5 +1,7 @@
 # 安全策略（Security Policy）
 
+**简体中文** · [English](./SECURITY.en.md)
+
 **幽篁（Verdor）插件市场（VerdorPlugins）** 遵循 **Default-Deny（默认拒绝）**、**零信任沙箱** 与 **最小权限声明** 基线，严防恶意插件窃取 `~/.verdor/daemon/auth.json`、模型密钥或利用宿主发起 SSRF 攻击。
 
 ## 插件市场安全底线

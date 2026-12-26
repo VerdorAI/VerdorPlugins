@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 报告恶意插件或安全漏洞（私密披露）
+  - name: 报告安全漏洞（私密披露） / Report a Security Vulnerability (Private)
     url: https://github.com/VerdorAI/VerdorPlugins/security/advisories/new
-    about: 若发现凭据窃取、SSRF、路径逃逸或供应链风险，请通过私密安全通道报告。
-  - name: 提交 Pull Request 上架社区插件
+    about: 发现安全漏洞、凭据泄露或越权风险时请勿提公开 Issue，请通过 GitHub Security Advisories 私密上报。 / Please report security issues privately via Security Advisories.
+  - name: 贡献与插件上架指南 / Contributing & Plugin Listing Guide
     url: https://github.com/VerdorAI/VerdorPlugins/blob/master/CONTRIBUTING.md
-    about: 上架社区插件请按 CONTRIBUTING.md 直接向 community/<plugin-id>/ 提交 Pull Request。
+    about: 查看当前阶段 PR 政策、社区插件合规门禁与上架流程（另附 CONTRIBUTING.en.md）。 / Review current PR policy and plugin listing requirements (see also CONTRIBUTING.en.md).

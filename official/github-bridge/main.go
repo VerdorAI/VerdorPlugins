@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -12,7 +13,18 @@ import (
 	"github.com/VerdorAI/VerdorDaemon/pkg/pluginsdk"
 )
 
-var ghLinkRe = regexp.MustCompile(`^https://github\.com/([^/]+)/([^/]+)/(issues|pull)/([0-9]+)$`)
+var (
+	ghLinkRe = regexp.MustCompile(`^https://github\.com/([^/]+)/([^/]+)/(issues|pull)/([0-9]+)$`)
+	ghSlugRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
+)
+
+// validateGitHubSlug 校验 GitHub owner / repo 标识符，阻断路径穿越与非法字符注入。
+func validateGitHubSlug(s string) bool {
+	if s == "." || s == ".." {
+		return false
+	}
+	return ghSlugRe.MatchString(s)
+}
 
 // githubBridge 实现 GitHub 协同插件的完整 Provider 契约（含 host.git@v1、events:workspace 与 git.commit_message@v1）。
 type githubBridge struct{}
@@ -48,7 +60,7 @@ func (g *githubBridge) CallTool(ctx context.Context, host *pluginsdk.HostClient,
 			Repo   string `json:"repo"`
 			Number int    `json:"number"`
 		}
-		if err := json.Unmarshal([]byte(req.GetInputJson()), &in); err != nil || in.Owner == "" || in.Repo == "" || in.Number <= 0 {
+		if err := json.Unmarshal([]byte(req.GetInputJson()), &in); err != nil || !validateGitHubSlug(in.Owner) || !validateGitHubSlug(in.Repo) || in.Number <= 0 {
 			return &pluginv1.CallToolResponse{Ok: false, ErrorMessage: "invalid owner/repo/number"}, nil
 		}
 		if host == nil {
@@ -63,7 +75,7 @@ func (g *githubBridge) CallTool(ctx context.Context, host *pluginsdk.HostClient,
 		}
 		resp, err := host.HttpFetch(ctx, &pluginv1.HttpFetchRequest{
 			Method:  "GET",
-			Url:     fmt.Sprintf("https://api.github.com/repos/%s/%s/pulls/%d", in.Owner, in.Repo, in.Number),
+			Url:     fmt.Sprintf("https://api.github.com/repos/%s/%s/pulls/%d", url.PathEscape(in.Owner), url.PathEscape(in.Repo), in.Number),
 			Headers: headers,
 		})
 		if err != nil {
@@ -81,7 +93,7 @@ func (g *githubBridge) CallTool(ctx context.Context, host *pluginsdk.HostClient,
 			Number int    `json:"number"`
 			Body   string `json:"body"`
 		}
-		if err := json.Unmarshal([]byte(req.GetInputJson()), &in); err != nil || in.Owner == "" || in.Repo == "" || in.Number <= 0 || strings.TrimSpace(in.Body) == "" {
+		if err := json.Unmarshal([]byte(req.GetInputJson()), &in); err != nil || !validateGitHubSlug(in.Owner) || !validateGitHubSlug(in.Repo) || in.Number <= 0 || strings.TrimSpace(in.Body) == "" {
 			return &pluginv1.CallToolResponse{Ok: false, ErrorMessage: "invalid comment arguments"}, nil
 		}
 		if host == nil {
@@ -100,7 +112,7 @@ func (g *githubBridge) CallTool(ctx context.Context, host *pluginsdk.HostClient,
 		bodyJSON, _ := json.Marshal(map[string]string{"body": in.Body})
 		resp, err := host.HttpFetch(ctx, &pluginv1.HttpFetchRequest{
 			Method:  "POST",
-			Url:     fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/%d/comments", in.Owner, in.Repo, in.Number),
+			Url:     fmt.Sprintf("https://api.github.com/repos/%s/%s/issues/%d/comments", url.PathEscape(in.Owner), url.PathEscape(in.Repo), in.Number),
 			Headers: headers,
 			Body:    bodyJSON,
 		})

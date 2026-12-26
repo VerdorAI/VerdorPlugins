@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 
@@ -22,7 +23,19 @@ type containerSummary struct {
 	State  string `json:"State"`
 }
 
-type dockerInspector struct{}
+var containerNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
+
+// validateContainerName 校验 Docker 容器名称或 ID，拒绝空串、前导短横线参数注入与非法字符。
+func validateContainerName(name string) bool {
+	if name == "" || strings.HasPrefix(name, "-") {
+		return false
+	}
+	return containerNameRe.MatchString(name)
+}
+
+type dockerInspector struct {
+	runRestart func(ctx context.Context, args ...string) ([]byte, error)
+}
 
 func listDockerContainers(ctx context.Context, includeAll bool) ([]containerSummary, error) {
 	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -93,12 +106,22 @@ func (d *dockerInspector) CallTool(ctx context.Context, host *pluginsdk.HostClie
 		var in struct {
 			Container string `json:"container"`
 		}
-		if err := json.Unmarshal([]byte(req.GetInputJson()), &in); err != nil || strings.TrimSpace(in.Container) == "" {
+		if err := json.Unmarshal([]byte(req.GetInputJson()), &in); err != nil {
 			return &pluginv1.CallToolResponse{Ok: false, ErrorMessage: "container is required"}, nil
+		}
+		container := strings.TrimSpace(in.Container)
+		if !validateContainerName(container) {
+			return &pluginv1.CallToolResponse{Ok: false, ErrorMessage: "invalid container name"}, nil
 		}
 		cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		out, err := exec.CommandContext(cctx, "docker", "restart", strings.TrimSpace(in.Container)).CombinedOutput()
+		runFn := d.runRestart
+		if runFn == nil {
+			runFn = func(execCtx context.Context, args ...string) ([]byte, error) {
+				return exec.CommandContext(execCtx, "docker", args...).CombinedOutput()
+			}
+		}
+		out, err := runFn(cctx, "restart", "--", container)
 		if err != nil {
 			return &pluginv1.CallToolResponse{Ok: false, ErrorMessage: fmt.Sprintf("%v: %s", err, strings.TrimSpace(string(out)))}, nil
 		}
@@ -106,11 +129,11 @@ func (d *dockerInspector) CallTool(ctx context.Context, host *pluginsdk.HostClie
 			_ = host.EmitUiEffect(ctx, &pluginv1.EmitUiEffectRequest{
 				ViewId:       "main",
 				RefreshView:  true,
-				ToastMessage: fmt.Sprintf("已重启容器 %s", in.Container),
+				ToastMessage: fmt.Sprintf("已重启容器 %s", container),
 				ToastLevel:   "info",
 			})
 		}
-		return &pluginv1.CallToolResponse{Ok: true, OutputJson: fmt.Sprintf(`{"restarted":%q}`, in.Container)}, nil
+		return &pluginv1.CallToolResponse{Ok: true, OutputJson: fmt.Sprintf(`{"restarted":%q}`, container)}, nil
 
 	default:
 		return &pluginv1.CallToolResponse{Ok: false, ErrorMessage: "unknown tool: " + req.GetToolName()}, nil

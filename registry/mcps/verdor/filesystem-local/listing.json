@@ -18,7 +18,7 @@
     "minDaemonVersion": "0.1.0",
     "minPluginProtocol": 1
   },
-  "permissions": ["exec:npx", "fs:read", "fs:write"],
+  "permissions": ["mcp:stdio:filesystem", "workspace:read", "workspace:write"],
   "mcpServers": [
     {
       "id": "filesystem-local",

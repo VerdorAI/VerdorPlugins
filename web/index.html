@@ -373,6 +373,7 @@
     const BADGE_LABELS = {
       official: "官方精选",
       verified: "已验证作者",
+      upstream: "上游同步",
       community: "社区条目",
     };
 
@@ -469,7 +470,7 @@
       content.appendChild(meta);
 
       content.appendChild(createEl("h3", "", "在终端安装"));
-      content.appendChild(createEl("div", "cli-box", `verdor market install ${item.id}`));
+      content.appendChild(createEl("div", "cli-box", `verdor-cli market install ${item.id}`));
       content.appendChild(renderOverview(item.overviewMarkdown));
 
       detailEl.appendChild(content);

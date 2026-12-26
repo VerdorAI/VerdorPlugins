@@ -97,9 +97,9 @@
         "uses": []
       },
       "permissions": [
-        "exec:npx",
-        "fs:read",
-        "fs:write"
+        "mcp:stdio:filesystem",
+        "workspace:read",
+        "workspace:write"
       ],
       "mcpServers": [
         {
@@ -167,7 +167,7 @@
       "verificationBadge": "official",
       "latestVersion": "0.1.0",
       "updatedAt": "2026-12-12T00:00:00Z",
-      "status": "live",
+      "status": "unlisted",
       "hasScripts": false,
       "compat": {
         "minDaemonVersion": "0.1.0",
@@ -188,17 +188,10 @@
         {
           "version": "0.1.0",
           "publishedAt": "2026-12-12T00:00:00Z",
-          "status": "live",
+          "status": "unlisted",
           "minDaemonVersion": "0.1.0",
           "minPluginProtocol": 1,
-          "artifacts": [
-            {
-              "target": "any",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/mcp-filesystem-0.1.0-any.zip",
-              "sha256": "9a924b8ab707a5bf92ce2d48603ee6e95c97c8ad14080a3c67ecd6bee3fd97cd"
-            }
-          ]
+          "artifacts": []
         }
       ]
     },
@@ -230,7 +223,7 @@
       "verificationBadge": "official",
       "latestVersion": "0.1.0",
       "updatedAt": "2026-12-12T00:00:00Z",
-      "status": "live",
+      "status": "unlisted",
       "hasScripts": false,
       "compat": {
         "minDaemonVersion": "0.1.0",
@@ -255,41 +248,10 @@
         {
           "version": "0.1.0",
           "publishedAt": "2026-12-12T00:00:00Z",
-          "status": "live",
+          "status": "unlisted",
           "minDaemonVersion": "0.1.0",
           "minPluginProtocol": 1,
-          "artifacts": [
-            {
-              "target": "darwin-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-diagram-0.1.0-darwin-arm64.zip",
-              "sha256": "4452701affbf7c1bdeabd32ffdc75d0e0c0dba041c280eb73053823b823f23d2"
-            },
-            {
-              "target": "darwin-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-diagram-0.1.0-darwin-amd64.zip",
-              "sha256": "4452701affbf7c1bdeabd32ffdc75d0e0c0dba041c280eb73053823b823f23d2"
-            },
-            {
-              "target": "linux-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-diagram-0.1.0-linux-amd64.zip",
-              "sha256": "4452701affbf7c1bdeabd32ffdc75d0e0c0dba041c280eb73053823b823f23d2"
-            },
-            {
-              "target": "linux-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-diagram-0.1.0-linux-arm64.zip",
-              "sha256": "4452701affbf7c1bdeabd32ffdc75d0e0c0dba041c280eb73053823b823f23d2"
-            },
-            {
-              "target": "windows-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-diagram-0.1.0-windows-amd64.zip",
-              "sha256": "4452701affbf7c1bdeabd32ffdc75d0e0c0dba041c280eb73053823b823f23d2"
-            }
-          ]
+          "artifacts": []
         }
       ]
     },
@@ -321,7 +283,7 @@
       "verificationBadge": "official",
       "latestVersion": "0.1.0",
       "updatedAt": "2026-12-12T00:00:00Z",
-      "status": "live",
+      "status": "unlisted",
       "hasScripts": false,
       "compat": {
         "minDaemonVersion": "0.1.0",
@@ -359,41 +321,10 @@
         {
           "version": "0.1.0",
           "publishedAt": "2026-12-12T00:00:00Z",
-          "status": "live",
+          "status": "unlisted",
           "minDaemonVersion": "0.1.0",
           "minPluginProtocol": 1,
-          "artifacts": [
-            {
-              "target": "darwin-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-grpc-plugin-0.1.0-darwin-arm64.zip",
-              "sha256": "73a26a3834df56ec1cd8870c925e536cd2492693092ea2299af828207652c2e7"
-            },
-            {
-              "target": "darwin-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-grpc-plugin-0.1.0-darwin-amd64.zip",
-              "sha256": "73a26a3834df56ec1cd8870c925e536cd2492693092ea2299af828207652c2e7"
-            },
-            {
-              "target": "linux-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-grpc-plugin-0.1.0-linux-amd64.zip",
-              "sha256": "73a26a3834df56ec1cd8870c925e536cd2492693092ea2299af828207652c2e7"
-            },
-            {
-              "target": "linux-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-grpc-plugin-0.1.0-linux-arm64.zip",
-              "sha256": "73a26a3834df56ec1cd8870c925e536cd2492693092ea2299af828207652c2e7"
-            },
-            {
-              "target": "windows-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-grpc-plugin-0.1.0-windows-amd64.zip",
-              "sha256": "73a26a3834df56ec1cd8870c925e536cd2492693092ea2299af828207652c2e7"
-            }
-          ]
+          "artifacts": []
         }
       ]
     },
@@ -424,7 +355,7 @@
       "verificationBadge": "official",
       "latestVersion": "0.1.0",
       "updatedAt": "2026-12-12T00:00:00Z",
-      "status": "live",
+      "status": "unlisted",
       "hasScripts": false,
       "compat": {
         "minDaemonVersion": "0.1.0",
@@ -456,17 +387,10 @@
         {
           "version": "0.1.0",
           "publishedAt": "2026-12-12T00:00:00Z",
-          "status": "live",
+          "status": "unlisted",
           "minDaemonVersion": "0.1.0",
           "minPluginProtocol": 1,
-          "artifacts": [
-            {
-              "target": "any",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/demo-wasm-plugin-0.1.0-any.zip",
-              "sha256": "e1d4a3657d37339706723147bec7a2979a9820057ce2fa35b09e9d1e838f6009"
-            }
-          ]
+          "artifacts": []
         }
       ]
     },
@@ -497,7 +421,7 @@
       "verificationBadge": "official",
       "latestVersion": "0.1.0",
       "updatedAt": "2026-12-12T00:00:00Z",
-      "status": "live",
+      "status": "unlisted",
       "hasScripts": false,
       "compat": {
         "minDaemonVersion": "0.1.0",
@@ -524,41 +448,10 @@
         {
           "version": "0.1.0",
           "publishedAt": "2026-12-12T00:00:00Z",
-          "status": "live",
+          "status": "unlisted",
           "minDaemonVersion": "0.1.0",
           "minPluginProtocol": 1,
-          "artifacts": [
-            {
-              "target": "darwin-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/docker-inspector-0.1.0-darwin-arm64.zip",
-              "sha256": "4cf3539c0e423d4514ce69d4fc1386ff1e6cbcbab542da8389f12ad8bb190a5e"
-            },
-            {
-              "target": "darwin-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/docker-inspector-0.1.0-darwin-amd64.zip",
-              "sha256": "4cf3539c0e423d4514ce69d4fc1386ff1e6cbcbab542da8389f12ad8bb190a5e"
-            },
-            {
-              "target": "linux-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/docker-inspector-0.1.0-linux-amd64.zip",
-              "sha256": "4cf3539c0e423d4514ce69d4fc1386ff1e6cbcbab542da8389f12ad8bb190a5e"
-            },
-            {
-              "target": "linux-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/docker-inspector-0.1.0-linux-arm64.zip",
-              "sha256": "4cf3539c0e423d4514ce69d4fc1386ff1e6cbcbab542da8389f12ad8bb190a5e"
-            },
-            {
-              "target": "windows-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/docker-inspector-0.1.0-windows-amd64.zip",
-              "sha256": "4cf3539c0e423d4514ce69d4fc1386ff1e6cbcbab542da8389f12ad8bb190a5e"
-            }
-          ]
+          "artifacts": []
         }
       ]
     },
@@ -589,7 +482,7 @@
       "verificationBadge": "official",
       "latestVersion": "0.1.0",
       "updatedAt": "2026-12-12T00:00:00Z",
-      "status": "live",
+      "status": "unlisted",
       "hasScripts": false,
       "compat": {
         "minDaemonVersion": "0.1.0",
@@ -629,41 +522,10 @@
         {
           "version": "0.1.0",
           "publishedAt": "2026-12-12T00:00:00Z",
-          "status": "live",
+          "status": "unlisted",
           "minDaemonVersion": "0.1.0",
           "minPluginProtocol": 1,
-          "artifacts": [
-            {
-              "target": "darwin-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-bridge-0.1.0-darwin-arm64.zip",
-              "sha256": "baaafe8fe16fabaa720fdb8c714517012a6c5b3fb40c2cd9d1a835faede9beb2"
-            },
-            {
-              "target": "darwin-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-bridge-0.1.0-darwin-amd64.zip",
-              "sha256": "baaafe8fe16fabaa720fdb8c714517012a6c5b3fb40c2cd9d1a835faede9beb2"
-            },
-            {
-              "target": "linux-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-bridge-0.1.0-linux-amd64.zip",
-              "sha256": "baaafe8fe16fabaa720fdb8c714517012a6c5b3fb40c2cd9d1a835faede9beb2"
-            },
-            {
-              "target": "linux-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-bridge-0.1.0-linux-arm64.zip",
-              "sha256": "baaafe8fe16fabaa720fdb8c714517012a6c5b3fb40c2cd9d1a835faede9beb2"
-            },
-            {
-              "target": "windows-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-bridge-0.1.0-windows-amd64.zip",
-              "sha256": "baaafe8fe16fabaa720fdb8c714517012a6c5b3fb40c2cd9d1a835faede9beb2"
-            }
-          ]
+          "artifacts": []
         }
       ]
     },
@@ -694,7 +556,7 @@
       "verificationBadge": "official",
       "latestVersion": "0.1.0",
       "updatedAt": "2026-12-12T00:00:00Z",
-      "status": "live",
+      "status": "unlisted",
       "hasScripts": false,
       "compat": {
         "minDaemonVersion": "0.1.0",
@@ -742,41 +604,10 @@
         {
           "version": "0.1.0",
           "publishedAt": "2026-12-12T00:00:00Z",
-          "status": "live",
+          "status": "unlisted",
           "minDaemonVersion": "0.1.0",
           "minPluginProtocol": 1,
-          "artifacts": [
-            {
-              "target": "darwin-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/linear-workbench-0.1.0-darwin-arm64.zip",
-              "sha256": "2dd1688e461bb81313c232cfe44860b6a2e8d95ac5c78f38df55dc6892e28753"
-            },
-            {
-              "target": "darwin-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/linear-workbench-0.1.0-darwin-amd64.zip",
-              "sha256": "2dd1688e461bb81313c232cfe44860b6a2e8d95ac5c78f38df55dc6892e28753"
-            },
-            {
-              "target": "linux-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/linear-workbench-0.1.0-linux-amd64.zip",
-              "sha256": "2dd1688e461bb81313c232cfe44860b6a2e8d95ac5c78f38df55dc6892e28753"
-            },
-            {
-              "target": "linux-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/linear-workbench-0.1.0-linux-arm64.zip",
-              "sha256": "2dd1688e461bb81313c232cfe44860b6a2e8d95ac5c78f38df55dc6892e28753"
-            },
-            {
-              "target": "windows-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/linear-workbench-0.1.0-windows-amd64.zip",
-              "sha256": "2dd1688e461bb81313c232cfe44860b6a2e8d95ac5c78f38df55dc6892e28753"
-            }
-          ]
+          "artifacts": []
         }
       ]
     },
@@ -817,7 +648,7 @@
         "uses": []
       },
       "permissions": [
-        "net:mcp.context7.com"
+        "network:mcp.context7.com"
       ],
       "mcpServers": [
         {
@@ -873,7 +704,7 @@
       "verificationBadge": "community",
       "latestVersion": "0.1.0",
       "updatedAt": "2026-12-12T00:00:00Z",
-      "status": "live",
+      "status": "unlisted",
       "hasScripts": false,
       "compat": {
         "minDaemonVersion": "0.1.0",
@@ -894,17 +725,10 @@
         {
           "version": "0.1.0",
           "publishedAt": "2026-12-12T00:00:00Z",
-          "status": "live",
+          "status": "unlisted",
           "minDaemonVersion": "0.1.0",
           "minPluginProtocol": 1,
-          "artifacts": [
-            {
-              "target": "any",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/postgres-readonly-mcp-0.1.0-any.zip",
-              "sha256": "3aa9528ac91ac3e21950e05c9c41723034dd1caff4513d41e7cd965a08963ae9"
-            }
-          ]
+          "artifacts": []
         }
       ]
     },
@@ -935,7 +759,7 @@
       "verificationBadge": "community",
       "latestVersion": "0.1.0",
       "updatedAt": "2026-12-12T00:00:00Z",
-      "status": "live",
+      "status": "unlisted",
       "hasScripts": false,
       "compat": {
         "minDaemonVersion": "0.1.0",
@@ -959,17 +783,10 @@
         {
           "version": "0.1.0",
           "publishedAt": "2026-12-12T00:00:00Z",
-          "status": "live",
+          "status": "unlisted",
           "minDaemonVersion": "0.1.0",
           "minPluginProtocol": 1,
-          "artifacts": [
-            {
-              "target": "any",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/github-url-preview-0.1.0-any.zip",
-              "sha256": "9e85cf7905d911e5c983252ebc5d3302fffd204a038f4a35b4240599d76ef3ce"
-            }
-          ]
+          "artifacts": []
         }
       ]
     },
@@ -1000,7 +817,7 @@
       "verificationBadge": "community",
       "latestVersion": "0.1.0",
       "updatedAt": "2026-12-12T00:00:00Z",
-      "status": "live",
+      "status": "unlisted",
       "hasScripts": false,
       "compat": {
         "minDaemonVersion": "0.1.0",
@@ -1028,41 +845,10 @@
         {
           "version": "0.1.0",
           "publishedAt": "2026-12-12T00:00:00Z",
-          "status": "live",
+          "status": "unlisted",
           "minDaemonVersion": "0.1.0",
           "minPluginProtocol": 1,
-          "artifacts": [
-            {
-              "target": "darwin-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/obsidian-vault-notes-0.1.0-darwin-arm64.zip",
-              "sha256": "90b9a21d3ab4d23a18b2298a2b2ce141b985444d9b94a5489a92f48e4c536f3a"
-            },
-            {
-              "target": "darwin-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/obsidian-vault-notes-0.1.0-darwin-amd64.zip",
-              "sha256": "90b9a21d3ab4d23a18b2298a2b2ce141b985444d9b94a5489a92f48e4c536f3a"
-            },
-            {
-              "target": "linux-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/obsidian-vault-notes-0.1.0-linux-amd64.zip",
-              "sha256": "90b9a21d3ab4d23a18b2298a2b2ce141b985444d9b94a5489a92f48e4c536f3a"
-            },
-            {
-              "target": "linux-arm64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/obsidian-vault-notes-0.1.0-linux-arm64.zip",
-              "sha256": "90b9a21d3ab4d23a18b2298a2b2ce141b985444d9b94a5489a92f48e4c536f3a"
-            },
-            {
-              "target": "windows-amd64",
-              "format": "vpkg_zip",
-              "url": "https://github.com/VerdorAI/VerdorPlugins/releases/releases/download/v0.1.0/obsidian-vault-notes-0.1.0-windows-amd64.zip",
-              "sha256": "90b9a21d3ab4d23a18b2298a2b2ce141b985444d9b94a5489a92f48e4c536f3a"
-            }
-          ]
+          "artifacts": []
         }
       ]
     }

@@ -26,6 +26,38 @@
     "description": {
       "type": "string"
     },
+    "icon": {
+      "type": "string",
+      "minLength": 1
+    },
+    "i18n": {
+      "type": "object",
+      "properties": {
+        "defaultLocale": {
+          "type": "string",
+          "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,2}$"
+        },
+        "localesDir": {
+          "type": "string",
+          "minLength": 1
+        },
+        "locales": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,2}$"
+          },
+          "additionalProperties": {
+            "type": "object"
+          }
+        }
+      },
+      "patternProperties": {
+        "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,2}$": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
     "runtime": {
       "type": "object",
       "required": ["kind"],
@@ -33,7 +65,7 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["grpc", "wasm", "mcp", "assets"]
+          "enum": ["grpc", "wasm", "mcp", "assets", "builtin"]
         },
         "entrypoint": {
           "type": "string"
@@ -48,6 +80,73 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1
+        }
+      }
+    },
+    "skillDirs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "mcpServers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "transport"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]*(_[A-Za-z0-9.-]+)*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "transport": {
+            "type": "string",
+            "enum": ["stdio", "http", "sse"]
+          },
+          "command": {
+            "type": "string"
+          },
+          "args": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          "startupTimeoutSec": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "toolTimeoutSec": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "toolApprovalOverrides": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
         }
       }
     },
@@ -171,6 +270,10 @@
           {
             "type": "string",
             "pattern": "^secret:[a-zA-Z0-9_.-]+$"
+          },
+          {
+            "type": "string",
+            "pattern": "^mcp:(stdio|remote):[A-Za-z0-9][A-Za-z0-9.-]*(_[A-Za-z0-9.-]+)*$"
           }
         ]
       },
@@ -262,6 +365,75 @@
           "inputSchema": { "type": "object" }
         }
       }
+    },
+    "slashCommands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "description": { "type": "string", "minLength": 1 },
+          "argumentHint": { "type": "string" }
+        }
+      }
+    },
+    "settings": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key"],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+              },
+              "label": { "type": "string" },
+              "title": { "type": "string" },
+              "description": { "type": "string" },
+              "type": {
+                "type": "string",
+                "enum": ["string", "boolean", "number", "integer", "select", "secret"]
+              },
+              "default": {},
+              "defaultValue": {},
+              "required": { "type": "boolean" },
+              "secret": { "type": "boolean" },
+              "placeholder": { "type": "string" },
+              "options": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    { "type": "string" },
+                    {
+                      "type": "object",
+                      "required": ["value"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "label": { "type": "string" },
+                        "value": { "type": ["string", "number", "boolean"] }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+          }
+        }
+      ]
     },
     "artifactTypes": {
       "type": "array",

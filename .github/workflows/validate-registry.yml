@@ -12,9 +12,20 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: VerdorPlugins
     steps:
-      - name: Checkout repository
+      - name: Checkout VerdorPlugins
         uses: actions/checkout@v4
+        with:
+          path: VerdorPlugins
+
+      - name: Checkout sibling VerdorDaemon
+        uses: actions/checkout@v4
+        with:
+          repository: VerdorAI/VerdorDaemon
+          path: VerdorDaemon
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -25,6 +36,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.26"
+          cache-dependency-path: VerdorPlugins/go.sum
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -37,8 +49,21 @@ jobs:
       - name: Check registry indices are up to date
         run: make check-index
 
-      - name: Run registry security gate & Worker API tests
+      - name: Run registry security gate, Worker API & Go plugin tests
         run: make test
 
+      - name: Compile 5 official Go gRPC plugins
+        run: |
+          mkdir -p dist/bin
+          CGO_ENABLED=0 go build -o dist/bin/demo-diagram ./official/demo-diagram/cmd/plugin-server
+          CGO_ENABLED=0 go build -o dist/bin/demo-grpc-plugin ./official/demo-grpc-plugin
+          CGO_ENABLED=0 go build -o dist/bin/docker-inspector ./official/docker-inspector
+          CGO_ENABLED=0 go build -o dist/bin/github-bridge ./official/github-bridge
+          CGO_ENABLED=0 go build -o dist/bin/linear-workbench ./official/linear-workbench
+          make clean
+
       - name: Build official WASM reference plugin
-        run: make build-wasm
+        run: |
+          make build-wasm
+          test -f dist/demo-wasm-plugin/wasm/plugin.wasm
+          make clean

@@ -18,7 +18,7 @@
     "minDaemonVersion": "0.1.0",
     "minPluginProtocol": 1
   },
-  "permissions": ["net:mcp.context7.com"],
+  "permissions": ["network:mcp.context7.com"],
   "mcpServers": [
     {
       "id": "context7",

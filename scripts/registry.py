@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import stat
 import sys
@@ -13,22 +14,60 @@ from pathlib import Path
 from typing import Any
 
 from market_registry import (
+    ABILITY_RE,
+    ALLOWED_ARTIFACT_PERMISSIONS,
+    FIXED_PERMISSIONS,
+    MCP_ID_RE,
+    MCP_PERM_RE,
+    NETWORK_PERM_RE,
+    PROVIDES_ABILITIES,
+    SECRET_PERM_RE,
+    SHA256_RE,
+    USES_ABILITIES,
     build_market_snapshot,
     collect_curated_market_entries,
+    has_duplicate_releases_segment,
+    is_private_or_loopback_host,
     load_advisories,
     scan_secrets,
+    validate_abilities_dict,
+    validate_permission_list,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
 
 PLUGIN_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,47}$")
 TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+SETTING_KEY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+LOCALE_TAG_RE = re.compile(r"^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}$")
 ARTIFACT_TYPE_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,47}$")
-ABILITY_RE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*@v[1-9][0-9]*$")
 SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$")
 RESERVED_PREFIXES = ("verdor-", "core-", "builtin-", "system-")
 BUILTIN_ARTIFACT_TYPES = {"document", "web"}
 ARTIFACT_VIEWER_KINDS = {"sdui", "iframe", "fallback"}
+SETTING_VALUE_TYPES = {"string", "boolean", "number", "integer", "select", "secret"}
+
+ALLOWED_MANIFEST_KEYS = {
+    "schemaVersion",
+    "id",
+    "displayName",
+    "version",
+    "description",
+    "icon",
+    "i18n",
+    "runtime",
+    "skillDirs",
+    "mcpServers",
+    "abilities",
+    "permissions",
+    "links",
+    "rightSide",
+    "tools",
+    "slashCommands",
+    "settings",
+    "artifactTypes",
+}
+
 ARTIFACT_TYPE_ALLOWED_KEYS = {
     "typeName",
     "displayName",
@@ -40,103 +79,35 @@ ARTIFACT_TYPE_ALLOWED_KEYS = {
     "viewer",
 }
 ARTIFACT_REF_ALLOWED_KEYS = {"name", "title", "content", "path"}
-ALLOWED_ARTIFACT_PERMISSIONS = {
-    "artifact:read",
-    "artifact:write",
-    "artifact:comment",
+MCP_SERVER_ALLOWED_KEYS = {
+    "id",
+    "name",
+    "transport",
+    "command",
+    "args",
+    "cwd",
+    "url",
+    "headers",
+    "env",
+    "startupTimeoutSec",
+    "toolTimeoutSec",
+    "toolApprovalOverrides",
+    "enabled",
 }
-
-PROVIDES_ABILITIES = {
-    "ai.tools@v1",
-    "ui.right_side@v1",
-    "ui.sdui@v1",
-    "ui.iframe@v1",
-    "ui.tui_canvas@v1",
-    "link.card@v1",
-    "board.status@v1",
-    "command.slash@v1",
-    "context.mention@v1",
-    "git.commit_message@v1",
-    "artifact.type@v1",
+SETTING_ITEM_ALLOWED_KEYS = {
+    "key",
+    "label",
+    "title",
+    "description",
+    "type",
+    "default",
+    "defaultValue",
+    "required",
+    "secret",
+    "placeholder",
+    "options",
 }
-
-USES_ABILITIES = {
-    "host.http@v1",
-    "host.secret@v1",
-    "host.session@v1",
-    "host.ui_effect@v1",
-    "host.storage@v1",
-    "host.session_read@v1",
-    "host.session_delivery@v1",
-    "host.workspace@v1",
-    "host.git@v1",
-    "host.project@v1",
-    "host.usage@v1",
-    "host.catalog@v1",
-    "host.events@v1",
-    "host.artifact@v1",
-    "host.auth@v1",
-}
-
-FIXED_PERMISSIONS = {
-    "ui:open_tab",
-    "ui:open_sheet",
-    "ui:sheet",
-    "ui:toast",
-    "ui:compose_quote",
-    "ui:navigate",
-    "auth:account",
-    "storage:own",
-    "session:send",
-    "session:read",
-    "session:context",
-    "session:state",
-    "session:list",
-    "session:recap",
-    "session:commands",
-    "subsession:read",
-    "session:deliver",
-    "session:delivery_read",
-    "session:queue_read",
-    "project:read",
-    "workspace:list",
-    "workspace:read",
-    "workspace:mention",
-    "workspace:write",
-    "workspace:create",
-    "git:status",
-    "git:diff",
-    "git:history",
-    "git:worktrees",
-    "git:stage",
-    "git:commit",
-    "git:worktree_create",
-    "usage:project",
-    "usage:global",
-    "quota:read",
-    "quota:refresh",
-    "catalog:read",
-    "skills:list",
-    "skills:read",
-    "mcp:catalog",
-    "background:status",
-    "events:session",
-    "events:runtime",
-    "events:turn",
-    "events:delivery",
-    "events:subsession",
-    "events:workspace",
-    "events:project",
-    "events:quota",
-    "events:catalog",
-    "events:background",
-    "events:approval",
-    "artifact:read",
-    "artifact:write",
-    "artifact:comment",
-}
-NETWORK_PERM_RE = re.compile(r"^network:[a-zA-Z0-9.-]+(:[0-9]+)?$")
-SECRET_PERM_RE = re.compile(r"^secret:[a-zA-Z0-9_.-]+$")
+SLASH_COMMAND_ALLOWED_KEYS = {"name", "description", "argumentHint"}
 
 VALID_PLATFORMS = {
     "any",
@@ -145,6 +116,7 @@ VALID_PLATFORMS = {
     "linux/amd64",
     "linux/arm64",
     "windows/amd64",
+    "windows/arm64",
 }
 
 MIN_SHEET_RATIO = 0.45
@@ -196,16 +168,65 @@ def has_symlink_in_relative_path(base_dir: Path, rel_path: str) -> bool:
     return False
 
 
-def is_safe_relative(rel_path: str) -> bool:
+def is_safe_relative(rel_path: str, *, allow_dot: bool = False) -> bool:
     if not isinstance(rel_path, str):
         return False
     trimmed = rel_path.strip()
-    if not trimmed or trimmed.startswith("/") or "\\" in trimmed or "\x00" in trimmed:
+    if not trimmed or trimmed.startswith("/") or "\\" in trimmed or "\x00" in trimmed or "://" in trimmed:
         return False
     if len(trimmed) >= 2 and trimmed[1] == ":" and trimmed[0].isalpha():
         return False
     parts = Path(trimmed).parts
+    if not allow_dot and len(parts) == 0:
+        return False
     return ".." not in parts
+
+
+def _validate_plugin_relative_target(
+    plugin_dir: Path,
+    rel_path: str,
+    field_label: str,
+    *,
+    expect_kind: str,
+    require_exists: bool,
+    allow_dot: bool = False,
+) -> list[str]:
+    """校验插件目录内相对路径：防 '..' 逃逸、防符号链接，并在本地模式下核验实体文件/目录类型。"""
+    errs: list[str] = []
+    if not isinstance(rel_path, str) or not is_safe_relative(rel_path, allow_dot=allow_dot):
+        errs.append(f"{field_label} {rel_path!r} 必须为无路径穿越的安全相对路径")
+        return errs
+
+    trimmed = rel_path.strip()
+    is_symlink = has_symlink_in_relative_path(plugin_dir, trimmed)
+    escaped = False
+    try:
+        plugin_root = plugin_dir.resolve()
+        resolved_target = (plugin_dir / trimmed).resolve()
+        resolved_target.relative_to(plugin_root)
+    except (ValueError, OSError, RuntimeError):
+        escaped = True
+        errs.append(f"{field_label} {rel_path!r} 逃逸插件目录")
+
+    if is_symlink:
+        errs.append(f"{field_label} {rel_path!r} 禁止为符号链接或经由符号链接访问")
+        return errs
+
+    if require_exists and not escaped:
+        raw_target = plugin_dir / trimmed
+        try:
+            st = raw_target.lstat()
+        except FileNotFoundError:
+            errs.append(f"{field_label} 指向的本地路径缺失 {rel_path!r}")
+        except OSError as exc:
+            errs.append(f"{field_label} 无法访问本地路径 {rel_path!r}: {exc}")
+        else:
+            if expect_kind == "file" and not stat.S_ISREG(st.st_mode):
+                errs.append(f"{field_label} 指向的路径必须为常规文件 {rel_path!r}")
+            elif expect_kind == "dir" and not stat.S_ISDIR(st.st_mode):
+                errs.append(f"{field_label} 指向的路径必须为目录 {rel_path!r}")
+
+    return errs
 
 
 def is_reserved_artifact_type_name(type_name: str) -> bool:
@@ -228,222 +249,343 @@ def validate_manifest(
         rel = plugin_dir.relative_to(base)
     except ValueError:
         rel = Path(plugin_dir.name)
+    mlabel = f"{rel}/manifest.json"
+
+    if "artifact_types" in manifest:
+        errs.append(f"{mlabel}: 请使用 camelCase 字段名 'artifactTypes'，禁止使用 'artifact_types'")
+
+    extra_top_keys = sorted(set(manifest.keys()) - ALLOWED_MANIFEST_KEYS - {"artifact_types"})
+    if extra_top_keys:
+        errs.append(f"{mlabel}: 包含未允许顶层字段 {extra_top_keys!r}")
 
     if manifest.get("schemaVersion") != 1:
-        errs.append(f"{rel}/manifest.json: schemaVersion 必须为 1")
+        errs.append(f"{mlabel}: schemaVersion 必须为 1")
 
     pid = manifest.get("id", "")
     if not isinstance(pid, str) or not PLUGIN_ID_RE.match(pid):
-        errs.append(f"{rel}/manifest.json: id {pid!r} 必须匹配 {PLUGIN_ID_RE.pattern}")
+        errs.append(f"{mlabel}: id {pid!r} 必须匹配 {PLUGIN_ID_RE.pattern}")
     elif pid != plugin_dir.name:
-        errs.append(f"{rel}/manifest.json: id {pid!r} 与目录名 {plugin_dir.name!r} 不一致")
+        errs.append(f"{mlabel}: id {pid!r} 与目录名 {plugin_dir.name!r} 不一致")
 
     if isinstance(pid, str) and not allow_reserved and any(pid.startswith(p) for p in RESERVED_PREFIXES):
-        errs.append(f"{rel}/manifest.json: id {pid!r} 禁止使用官方保留前缀 {RESERVED_PREFIXES}")
+        errs.append(f"{mlabel}: id {pid!r} 禁止使用官方保留前缀 {RESERVED_PREFIXES}")
 
     ver = manifest.get("version")
     if ver is not None and (not isinstance(ver, str) or not SEMVER_RE.match(ver)):
-        errs.append(f"{rel}/manifest.json: version {ver!r} 必须为合法语义化版本号")
+        errs.append(f"{mlabel}: version {ver!r} 必须为合法语义化版本号")
+
+    icon = manifest.get("icon")
+    if icon is not None:
+        errs.extend(
+            _validate_plugin_relative_target(
+                plugin_dir,
+                icon,
+                f"{mlabel}: icon",
+                expect_kind="file",
+                require_exists=check_local_ui,
+            )
+        )
+
+    i18n = manifest.get("i18n")
+    if i18n is not None:
+        if not isinstance(i18n, dict):
+            errs.append(f"{mlabel}: i18n 必须为对象")
+        else:
+            for k, v in i18n.items():
+                if k == "defaultLocale":
+                    if not isinstance(v, str) or not LOCALE_TAG_RE.match(v):
+                        errs.append(f"{mlabel}: i18n.defaultLocale {v!r} 必须为合法 BCP-47 语言标签")
+                elif k == "localesDir":
+                    errs.extend(
+                        _validate_plugin_relative_target(
+                            plugin_dir,
+                            v,
+                            f"{mlabel}: i18n.localesDir",
+                            expect_kind="dir",
+                            require_exists=check_local_ui,
+                        )
+                    )
+                elif k == "locales":
+                    if not isinstance(v, dict):
+                        errs.append(f"{mlabel}: i18n.locales 必须为对象")
+                    else:
+                        for loc_tag, loc_dict in v.items():
+                            if not isinstance(loc_tag, str) or not LOCALE_TAG_RE.match(loc_tag):
+                                errs.append(f"{mlabel}: i18n.locales 键 {loc_tag!r} 必须为合法 BCP-47 语言标签")
+                            if not isinstance(loc_dict, dict):
+                                errs.append(f"{mlabel}: i18n.locales[{loc_tag!r}] 必须为对象")
+                elif LOCALE_TAG_RE.match(str(k)):
+                    if not isinstance(v, dict):
+                        errs.append(f"{mlabel}: i18n[{k!r}] 必须为对象")
+                else:
+                    errs.append(f"{mlabel}: i18n 包含非法键 {k!r}")
 
     runtime = manifest.get("runtime")
     runtime_kind: str | None = None
     if not isinstance(runtime, dict):
-        errs.append(f"{rel}/manifest.json: 缺少 runtime 对象")
+        errs.append(f"{mlabel}: 缺少 runtime 对象")
     else:
         kind = runtime.get("kind")
         runtime_kind = kind if isinstance(kind, str) else None
         if kind in ("grpc", "wasm"):
             entry = runtime.get("entrypoint", "")
             if not isinstance(entry, str) or not entry.strip():
-                errs.append(f"{rel}/manifest.json: runtime.kind={kind!r} 时必须声明 runtime.entrypoint")
+                errs.append(f"{mlabel}: runtime.kind={kind!r} 时必须声明 runtime.entrypoint")
             elif not is_safe_relative(entry):
-                errs.append(f"{rel}/manifest.json: runtime.entrypoint {entry!r} 必须为安全相对路径")
+                errs.append(f"{mlabel}: runtime.entrypoint {entry!r} 必须为安全相对路径")
+            elif has_symlink_in_relative_path(plugin_dir, entry.strip()):
+                errs.append(f"{mlabel}: runtime.entrypoint {entry!r} 禁止为符号链接或经由符号链接访问")
         elif kind == "mcp":
             if not isinstance(runtime.get("mcpServer"), str) or not runtime["mcpServer"].strip():
-                errs.append(f"{rel}/manifest.json: runtime.kind='mcp' 时必须声明 runtime.mcpServer")
+                errs.append(f"{mlabel}: runtime.kind='mcp' 时必须声明 runtime.mcpServer")
         elif kind == "assets":
             # 纯静态 Skill / 提示词资产包（可选附带内联 mcpServers），无需 entrypoint 或 mcpServer。
             pass
         elif kind == "builtin":
             if not allow_reserved:
-                errs.append(f"{rel}/manifest.json: runtime.kind='builtin' 仅允许官方内置插件通道")
+                errs.append(f"{mlabel}: runtime.kind='builtin' 仅允许官方内置插件通道")
         else:
-            errs.append(f"{rel}/manifest.json: 不支持的 runtime.kind={kind!r}")
+            errs.append(f"{mlabel}: 不支持的 runtime.kind={kind!r}")
 
         min_proto = runtime.get("minHostProtocol", 1)
         if isinstance(min_proto, bool) or not isinstance(min_proto, int) or min_proto < 1 or min_proto > HOST_PROTOCOL_VERSION:
-            errs.append(f"{rel}/manifest.json: runtime.minHostProtocol={min_proto!r} 超出当前支持版本 {HOST_PROTOCOL_VERSION}")
+            errs.append(f"{mlabel}: runtime.minHostProtocol={min_proto!r} 超出当前支持版本 {HOST_PROTOCOL_VERSION}")
 
-    abilities = manifest.get("abilities")
-    provides_list: list[str] = []
-    uses_list: list[str] = []
-    if not isinstance(abilities, dict):
-        errs.append(f"{rel}/manifest.json: 缺少 abilities 对象")
-    else:
-        provides = abilities.get("provides", [])
-        uses = abilities.get("uses", [])
-        if not isinstance(provides, list) or not isinstance(uses, list):
-            errs.append(f"{rel}/manifest.json: abilities.provides 与 uses 必须为数组")
+    skill_dirs = manifest.get("skillDirs")
+    if skill_dirs is not None:
+        if not isinstance(skill_dirs, list):
+            errs.append(f"{mlabel}: skillDirs 必须为数组")
         else:
-            for ab in provides:
-                if not isinstance(ab, str) or not ABILITY_RE.match(ab):
-                    errs.append(f"{rel}/manifest.json: 非法 provides ability {ab!r}")
-                elif ab in USES_ABILITIES:
-                    errs.append(f"{rel}/manifest.json: {ab!r} 属于 uses 能力，不能放入 provides")
-                elif ab not in PROVIDES_ABILITIES:
-                    errs.append(f"{rel}/manifest.json: 未知 provides ability {ab!r}")
-                else:
-                    provides_list.append(ab)
-            for ab in uses:
-                if not isinstance(ab, str) or not ABILITY_RE.match(ab):
-                    errs.append(f"{rel}/manifest.json: 非法 uses ability {ab!r}")
-                elif ab in PROVIDES_ABILITIES:
-                    errs.append(f"{rel}/manifest.json: {ab!r} 属于 provides 能力，不能放入 uses")
-                elif ab not in USES_ABILITIES:
-                    errs.append(f"{rel}/manifest.json: 未知 uses ability {ab!r}")
-                else:
-                    uses_list.append(ab)
+            for idx, sdir in enumerate(skill_dirs):
+                errs.extend(
+                    _validate_plugin_relative_target(
+                        plugin_dir,
+                        sdir,
+                        f"{mlabel}: skillDirs[{idx}]",
+                        expect_kind="dir",
+                        require_exists=check_local_ui,
+                    )
+                )
 
-    # spec/0005 §4.3：严禁 mcp / assets 运行时声明 artifact.type@v1 或 host.artifact@v1。
-    if runtime_kind in ("mcp", "assets"):
-        if "artifact.type@v1" in provides_list:
-            errs.append(
-                f"{rel}/manifest.json: runtime.kind={runtime_kind!r} 严禁声明 artifact.type@v1（仅允许 grpc 或 wasm 运行时）"
-            )
-        if "host.artifact@v1" in uses_list:
-            errs.append(
-                f"{rel}/manifest.json: runtime.kind={runtime_kind!r} 严禁声明 host.artifact@v1（仅允许 grpc 或 wasm 运行时）"
-            )
+    mcp_servers = manifest.get("mcpServers")
+    if mcp_servers is not None:
+        if not isinstance(mcp_servers, list):
+            errs.append(f"{mlabel}: mcpServers 必须为数组")
+        else:
+            seen_mcp_ids: set[str] = set()
+            for idx, srv in enumerate(mcp_servers):
+                if not isinstance(srv, dict):
+                    errs.append(f"{mlabel}: mcpServers[{idx}] 必须为对象")
+                    continue
+                extra_mcp_keys = sorted(set(srv.keys()) - MCP_SERVER_ALLOWED_KEYS)
+                if extra_mcp_keys:
+                    errs.append(f"{mlabel}: mcpServers[{idx}] 包含未允许字段 {extra_mcp_keys!r}")
+                srv_id = srv.get("id")
+                if not isinstance(srv_id, str) or not srv_id.strip() or "__" in srv_id or not MCP_ID_RE.match(srv_id):
+                    errs.append(f"{mlabel}: mcpServers[{idx}].id {srv_id!r} 非法（必须非空且禁止包含 '__'）")
+                else:
+                    if srv_id in seen_mcp_ids:
+                        errs.append(f"{mlabel}: mcpServers 存在重复的 id {srv_id!r}")
+                    seen_mcp_ids.add(srv_id)
 
-    if "artifact_types" in manifest:
-        errs.append(f"{rel}/manifest.json: 请使用 camelCase 字段名 'artifactTypes'，禁止使用 'artifact_types'")
+                transport = srv.get("transport")
+                if transport == "stdio":
+                    cmd = srv.get("command")
+                    if not isinstance(cmd, str) or not cmd.strip() or "\x00" in cmd:
+                        errs.append(f"{mlabel}: mcpServers[{idx}] (stdio) 必须声明合法非空 command")
+                    elif ("/" in cmd or "\\" in cmd) and not os.path.isabs(cmd.strip()):
+                        errs.extend(
+                            _validate_plugin_relative_target(
+                                plugin_dir,
+                                cmd.strip(),
+                                f"{mlabel}: mcpServers[{idx}].command",
+                                expect_kind="file",
+                                require_exists=False,
+                            )
+                        )
+                elif transport in ("http", "sse"):
+                    srv_url = srv.get("url")
+                    if not isinstance(srv_url, str) or not srv_url.strip() or is_private_or_loopback_host(srv_url):
+                        errs.append(f"{mlabel}: mcpServers[{idx}].url {srv_url!r} 必须为公网 HTTPS 地址（禁止回环或私网）")
+                else:
+                    errs.append(f"{mlabel}: mcpServers[{idx}].transport {transport!r} 仅允许 stdio、http 或 sse")
+
+                cwd = srv.get("cwd")
+                if cwd is not None:
+                    if not isinstance(cwd, str) or "\x00" in cwd or "\\" in cwd:
+                        errs.append(f"{mlabel}: mcpServers[{idx}].cwd {cwd!r} 非法")
+                    elif cwd.strip():
+                        cwd_trimmed = cwd.strip()
+                        if len(cwd_trimmed) >= 2 and cwd_trimmed[1] == ":" and cwd_trimmed[0].isalpha():
+                            errs.append(f"{mlabel}: mcpServers[{idx}].cwd {cwd!r} 禁止硬编码盘符绝对路径")
+                        elif os.path.isabs(cwd_trimmed):
+                            p_abs = Path(cwd_trimmed)
+                            if ".." in p_abs.parts or p_abs.is_symlink():
+                                errs.append(f"{mlabel}: mcpServers[{idx}].cwd {cwd!r} 禁止包含 '..' 或符号链接")
+                        else:
+                            errs.extend(
+                                _validate_plugin_relative_target(
+                                    plugin_dir,
+                                    cwd_trimmed,
+                                    f"{mlabel}: mcpServers[{idx}].cwd",
+                                    expect_kind="dir",
+                                    require_exists=check_local_ui,
+                                    allow_dot=True,
+                                )
+                            )
+
+                args_list = srv.get("args")
+                if args_list is not None and (not isinstance(args_list, list) or any(not isinstance(a, str) for a in args_list)):
+                    errs.append(f"{mlabel}: mcpServers[{idx}].args 必须为字符串数组")
+
+                for map_key in ("headers", "env", "toolApprovalOverrides"):
+                    mval = srv.get(map_key)
+                    if mval is not None and (
+                        not isinstance(mval, dict)
+                        or any(not isinstance(mk, str) or not isinstance(mv, str) for mk, mv in mval.items())
+                    ):
+                        errs.append(f"{mlabel}: mcpServers[{idx}].{map_key} 必须为字符串字典")
+
+                for to_key in ("startupTimeoutSec", "toolTimeoutSec"):
+                    toval = srv.get(to_key)
+                    if toval is not None and (isinstance(toval, bool) or not isinstance(toval, int) or toval < 1):
+                        errs.append(f"{mlabel}: mcpServers[{idx}].{to_key} 必须为正整数")
+
+    forbid_reason = f"runtime.kind={runtime_kind!r}" if runtime_kind in ("mcp", "assets") else None
+    provides_list, _, ab_errs = validate_abilities_dict(
+        manifest.get("abilities"),
+        mlabel,
+        required=True,
+        forbid_artifact_reason=forbid_reason,
+    )
+    errs.extend(ab_errs)
 
     artifact_types = manifest.get("artifactTypes")
     if "artifact.type@v1" in provides_list:
         if not isinstance(artifact_types, list) or len(artifact_types) == 0:
-            errs.append(f"{rel}/manifest.json: 声明 artifact.type@v1 时必须包含至少一个合法的 artifactTypes 项")
+            errs.append(f"{mlabel}: 声明 artifact.type@v1 时必须包含至少一个合法的 artifactTypes 项")
 
     if artifact_types is not None:
         if not isinstance(artifact_types, list):
-            errs.append(f"{rel}/manifest.json: artifactTypes 必须为数组")
+            errs.append(f"{mlabel}: artifactTypes 必须为数组")
         else:
             seen_type_names: set[str] = set()
             for idx, item in enumerate(artifact_types):
                 if not isinstance(item, dict):
-                    errs.append(f"{rel}/manifest.json: artifactTypes[{idx}] 必须为对象")
+                    errs.append(f"{mlabel}: artifactTypes[{idx}] 必须为对象")
                     continue
                 extra_keys = sorted(set(item.keys()) - ARTIFACT_TYPE_ALLOWED_KEYS)
                 if extra_keys:
                     errs.append(
-                        f"{rel}/manifest.json: artifactTypes[{idx}] 包含未允许字段 {extra_keys!r}（须严格使用 camelCase 契约字段）"
+                        f"{mlabel}: artifactTypes[{idx}] 包含未允许字段 {extra_keys!r}（须严格使用 camelCase 契约字段）"
                     )
 
                 tname = item.get("typeName")
                 if not isinstance(tname, str) or not ARTIFACT_TYPE_NAME_RE.match(tname):
                     errs.append(
-                        f"{rel}/manifest.json: artifactTypes[{idx}].typeName {tname!r} 必须匹配 {ARTIFACT_TYPE_NAME_RE.pattern}"
+                        f"{mlabel}: artifactTypes[{idx}].typeName {tname!r} 必须匹配 {ARTIFACT_TYPE_NAME_RE.pattern}"
                     )
                     if isinstance(tname, str) and tname.strip():
                         tname_norm = tname.strip().lower()
                         if tname_norm in seen_type_names:
-                            errs.append(f"{rel}/manifest.json: artifactTypes 存在重复的 typeName {tname_norm!r}")
+                            errs.append(f"{mlabel}: artifactTypes 存在重复的 typeName {tname_norm!r}")
                         seen_type_names.add(tname_norm)
                 else:
                     if is_reserved_artifact_type_name(tname):
                         errs.append(
-                            f"{rel}/manifest.json: artifactTypes[{idx}].typeName {tname!r} 禁止覆盖内置 document/web 或使用官方保留前缀 {RESERVED_PREFIXES}"
+                            f"{mlabel}: artifactTypes[{idx}].typeName {tname!r} 禁止覆盖内置 document/web 或使用官方保留前缀 {RESERVED_PREFIXES}"
                         )
                     tname_norm = tname.strip().lower()
                     if tname_norm in seen_type_names:
-                        errs.append(f"{rel}/manifest.json: artifactTypes 存在重复的 typeName {tname_norm!r}")
+                        errs.append(f"{mlabel}: artifactTypes 存在重复的 typeName {tname_norm!r}")
                     seen_type_names.add(tname_norm)
 
                 dname = item.get("displayName")
                 if dname is not None and (not isinstance(dname, str) or not dname.strip()):
-                    errs.append(f"{rel}/manifest.json: artifactTypes[{idx}].displayName 必须为非空字符串")
+                    errs.append(f"{mlabel}: artifactTypes[{idx}].displayName 必须为非空字符串")
 
                 desc = item.get("description")
                 if desc is not None and not isinstance(desc, str):
-                    errs.append(f"{rel}/manifest.json: artifactTypes[{idx}].description 必须为字符串")
+                    errs.append(f"{mlabel}: artifactTypes[{idx}].description 必须为字符串")
 
                 fmt_ver = item.get("formatVersion")
                 if fmt_ver is not None and (isinstance(fmt_ver, bool) or not isinstance(fmt_ver, int) or fmt_ver < 1):
-                    errs.append(f"{rel}/manifest.json: artifactTypes[{idx}].formatVersion {fmt_ver!r} 必须为正整数")
+                    errs.append(f"{mlabel}: artifactTypes[{idx}].formatVersion {fmt_ver!r} 必须为正整数")
 
                 entry_file = item.get("entryFile")
                 if entry_file is not None:
                     if not isinstance(entry_file, str) or not is_safe_relative(entry_file):
                         errs.append(
-                            f"{rel}/manifest.json: artifactTypes[{idx}].entryFile {entry_file!r} 必须为无路径穿越的安全相对路径"
+                            f"{mlabel}: artifactTypes[{idx}].entryFile {entry_file!r} 必须为无路径穿越的安全相对路径"
                         )
                     else:
                         normalized_entry = entry_file.strip().removeprefix("./").lower()
                         if normalized_entry.startswith("_verdor"):
                             errs.append(
-                                f"{rel}/manifest.json: artifactTypes[{idx}].entryFile {entry_file!r} 禁止使用保留前缀 '_verdor'"
+                                f"{mlabel}: artifactTypes[{idx}].entryFile {entry_file!r} 禁止使用保留前缀 '_verdor'"
                             )
 
                 guidance = item.get("guidance")
                 if guidance is not None and not isinstance(guidance, str):
-                    errs.append(f"{rel}/manifest.json: artifactTypes[{idx}].guidance 必须为字符串")
+                    errs.append(f"{mlabel}: artifactTypes[{idx}].guidance 必须为字符串")
 
                 viewer = item.get("viewer")
                 if viewer is not None:
                     if not isinstance(viewer, dict):
-                        errs.append(f"{rel}/manifest.json: artifactTypes[{idx}].viewer 必须为对象")
+                        errs.append(f"{mlabel}: artifactTypes[{idx}].viewer 必须为对象")
                     else:
                         extra_viewer_keys = sorted(set(viewer.keys()) - {"kind"})
                         if extra_viewer_keys:
                             errs.append(
-                                f"{rel}/manifest.json: artifactTypes[{idx}].viewer 包含未允许字段 {extra_viewer_keys!r}"
+                                f"{mlabel}: artifactTypes[{idx}].viewer 包含未允许字段 {extra_viewer_keys!r}"
                             )
                         vkind = viewer.get("kind")
                         if vkind is not None and vkind not in ARTIFACT_VIEWER_KINDS:
                             errs.append(
-                                f"{rel}/manifest.json: artifactTypes[{idx}].viewer.kind={vkind!r} 仅允许 {sorted(ARTIFACT_VIEWER_KINDS)}"
+                                f"{mlabel}: artifactTypes[{idx}].viewer.kind={vkind!r} 仅允许 {sorted(ARTIFACT_VIEWER_KINDS)}"
                             )
 
                 refs = item.get("references")
                 if refs is not None:
                     if not isinstance(refs, list):
-                        errs.append(f"{rel}/manifest.json: artifactTypes[{idx}].references 必须为数组")
+                        errs.append(f"{mlabel}: artifactTypes[{idx}].references 必须为数组")
                     else:
                         seen_refs: set[str] = set()
                         for ridx, ref in enumerate(refs):
                             if not isinstance(ref, dict):
-                                errs.append(f"{rel}/manifest.json: artifactTypes[{idx}].references[{ridx}] 必须为对象")
+                                errs.append(f"{mlabel}: artifactTypes[{idx}].references[{ridx}] 必须为对象")
                                 continue
                             extra_ref_keys = sorted(set(ref.keys()) - ARTIFACT_REF_ALLOWED_KEYS)
                             if extra_ref_keys:
                                 errs.append(
-                                    f"{rel}/manifest.json: artifactTypes[{idx}].references[{ridx}] 包含未允许字段 {extra_ref_keys!r}"
+                                    f"{mlabel}: artifactTypes[{idx}].references[{ridx}] 包含未允许字段 {extra_ref_keys!r}"
                                 )
                             rname = ref.get("name")
                             if not isinstance(rname, str) or not rname.strip():
                                 errs.append(
-                                    f"{rel}/manifest.json: artifactTypes[{idx}].references[{ridx}].name 必须为非空字符串"
+                                    f"{mlabel}: artifactTypes[{idx}].references[{ridx}].name 必须为非空字符串"
                                 )
                             else:
                                 if rname in seen_refs:
                                     errs.append(
-                                        f"{rel}/manifest.json: artifactTypes[{idx}].references 存在重复的 name {rname!r}"
+                                        f"{mlabel}: artifactTypes[{idx}].references 存在重复的 name {rname!r}"
                                     )
                                 seen_refs.add(rname)
                             rtitle = ref.get("title")
                             if rtitle is not None and (not isinstance(rtitle, str) or not rtitle.strip()):
                                 errs.append(
-                                    f"{rel}/manifest.json: artifactTypes[{idx}].references[{ridx}].title 必须为非空字符串"
+                                    f"{mlabel}: artifactTypes[{idx}].references[{ridx}].title 必须为非空字符串"
                                 )
                             rcontent = ref.get("content")
                             if rcontent is not None and not isinstance(rcontent, str):
                                 errs.append(
-                                    f"{rel}/manifest.json: artifactTypes[{idx}].references[{ridx}].content 必须为字符串"
+                                    f"{mlabel}: artifactTypes[{idx}].references[{ridx}].content 必须为字符串"
                                 )
                             rpath = ref.get("path")
                             if rpath is not None:
                                 if not isinstance(rpath, str) or not is_safe_relative(rpath):
                                     errs.append(
-                                        f"{rel}/manifest.json: artifactTypes[{idx}].references[{ridx}].path {rpath!r} 必须为无路径穿越的安全相对路径"
+                                        f"{mlabel}: artifactTypes[{idx}].references[{ridx}].path {rpath!r} 必须为无路径穿越的安全相对路径"
                                     )
                                 elif check_local_ui:
                                     plugin_root = plugin_dir.resolve()
@@ -456,152 +598,192 @@ def validate_manifest(
                                     except (ValueError, OSError, RuntimeError):
                                         escaped = True
                                         errs.append(
-                                            f"{rel}/manifest.json: artifactTypes[{idx}].references[{ridx}].path {rpath!r} 逃逸插件目录"
+                                            f"{mlabel}: artifactTypes[{idx}].references[{ridx}].path {rpath!r} 逃逸插件目录"
                                         )
                                     if is_symlink:
                                         errs.append(
-                                            f"{rel}/manifest.json: artifactTypes[{idx}].references[{ridx}].path {rpath!r} 禁止为符号链接或经由符号链接访问"
+                                            f"{mlabel}: artifactTypes[{idx}].references[{ridx}].path {rpath!r} 禁止为符号链接或经由符号链接访问"
                                         )
                                     elif not escaped:
                                         try:
                                             st = ref_raw.lstat()
                                         except FileNotFoundError:
                                             errs.append(
-                                                f"{rel}/manifest.json: artifactTypes[{idx}].references[{ridx}].path 指向的参考文件缺失 {rpath!r}"
+                                                f"{mlabel}: artifactTypes[{idx}].references[{ridx}].path 指向的参考文件缺失 {rpath!r}"
                                             )
                                         except OSError as exc:
                                             errs.append(
-                                                f"{rel}/manifest.json: artifactTypes[{idx}].references[{ridx}].path 无法访问参考文件 {rpath!r}: {exc}"
+                                                f"{mlabel}: artifactTypes[{idx}].references[{ridx}].path 无法访问参考文件 {rpath!r}: {exc}"
                                             )
                                         else:
                                             if not stat.S_ISREG(st.st_mode):
                                                 errs.append(
-                                                    f"{rel}/manifest.json: artifactTypes[{idx}].references[{ridx}].path 指向的路径必须为常规文件 {rpath!r}"
+                                                    f"{mlabel}: artifactTypes[{idx}].references[{ridx}].path 指向的路径必须为常规文件 {rpath!r}"
                                                 )
 
-    permissions = manifest.get("permissions", [])
-    if permissions is not None:
-        if not isinstance(permissions, list):
-            errs.append(f"{rel}/manifest.json: permissions 必须为数组")
-        else:
-            for perm in permissions:
-                if not isinstance(perm, str) or not perm.strip():
-                    errs.append(f"{rel}/manifest.json: permissions 含非法空项 {perm!r}")
-                elif perm.strip().lower().startswith("events:") and "*" in perm:
-                    errs.append(f"{rel}/manifest.json: 禁止使用事件通配符权限 {perm!r}，请声明具体事件域")
-                elif perm.strip().lower().startswith("artifact:"):
-                    if perm not in ALLOWED_ARTIFACT_PERMISSIONS:
-                        errs.append(
-                            f"{rel}/manifest.json: 非法产物权限声明 {perm!r}（仅允许 artifact:read、artifact:write、artifact:comment，严禁通配符或 artifact:erase）"
-                        )
-                elif (
-                    perm not in FIXED_PERMISSIONS
-                    and not NETWORK_PERM_RE.match(perm)
-                    and not SECRET_PERM_RE.match(perm)
-                ):
-                    errs.append(f"{rel}/manifest.json: 未知或非法权限声明 {perm!r}（须对齐 Daemon 规范权限词典）")
+    errs.extend(validate_permission_list(manifest.get("permissions", []), mlabel))
 
     links = manifest.get("links")
     if links is not None:
         if not isinstance(links, list):
-            errs.append(f"{rel}/manifest.json: links 必须为数组")
+            errs.append(f"{mlabel}: links 必须为数组")
         else:
             for lidx, lr in enumerate(links):
                 if not isinstance(lr, dict):
-                    errs.append(f"{rel}/manifest.json: links[{lidx}] 必须为对象")
+                    errs.append(f"{mlabel}: links[{lidx}] 必须为对象")
                     continue
                 ovt = lr.get("openViewIdTemplate")
                 if ovt is not None:
                     if not isinstance(ovt, str):
-                        errs.append(f"{rel}/manifest.json: links[{lidx}].openViewIdTemplate 必须为字符串")
+                        errs.append(f"{mlabel}: links[{lidx}].openViewIdTemplate 必须为字符串")
                     elif len(ovt.encode("utf-8")) > MAX_OPTIMISTIC_TEMPLATE_BYTES:
                         errs.append(
-                            f"{rel}/manifest.json: links[{lidx}].openViewIdTemplate 超过 {MAX_OPTIMISTIC_TEMPLATE_BYTES} 字节上限"
+                            f"{mlabel}: links[{lidx}].openViewIdTemplate 超过 {MAX_OPTIMISTIC_TEMPLATE_BYTES} 字节上限"
                         )
                 osheet = lr.get("openSheet")
                 if osheet is not None and not isinstance(osheet, bool):
-                    errs.append(f"{rel}/manifest.json: links[{lidx}].openSheet 必须为布尔值")
+                    errs.append(f"{mlabel}: links[{lidx}].openSheet 必须为布尔值")
 
     right_side = manifest.get("rightSide")
     if right_side is not None:
         if not isinstance(right_side, dict):
-            errs.append(f"{rel}/manifest.json: rightSide 必须为对象")
+            errs.append(f"{mlabel}: rightSide 必须为对象")
         else:
             ui_mode = right_side.get("uiMode")
             if ui_mode is not None and ui_mode not in ("declarative", "html"):
-                errs.append(f"{rel}/manifest.json: 非法 rightSide.uiMode={ui_mode!r}")
+                errs.append(f"{mlabel}: 非法 rightSide.uiMode={ui_mode!r}")
             chrome_mode = right_side.get("chromeMode")
             if chrome_mode is not None and chrome_mode not in ("default", "edge"):
-                errs.append(f"{rel}/manifest.json: 非法 rightSide.chromeMode={chrome_mode!r}（仅允许 default 或 edge）")
+                errs.append(f"{mlabel}: 非法 rightSide.chromeMode={chrome_mode!r}（仅允许 default 或 edge）")
             keep_alive = right_side.get("keepAlive")
             if keep_alive is not None and not isinstance(keep_alive, bool):
-                errs.append(f"{rel}/manifest.json: rightSide.keepAlive 必须为布尔值")
+                errs.append(f"{mlabel}: rightSide.keepAlive 必须为布尔值")
             views = right_side.get("views")
             if views is not None:
                 if not isinstance(views, list):
-                    errs.append(f"{rel}/manifest.json: rightSide.views 必须为数组")
+                    errs.append(f"{mlabel}: rightSide.views 必须为数组")
                 elif len(views) > MAX_REGISTERED_VIEWS:
-                    errs.append(f"{rel}/manifest.json: rightSide.views 数量 {len(views)} 超过上限 {MAX_REGISTERED_VIEWS}")
+                    errs.append(f"{mlabel}: rightSide.views 数量 {len(views)} 超过上限 {MAX_REGISTERED_VIEWS}")
                 else:
                     for vidx, view in enumerate(views):
                         if not isinstance(view, dict):
-                            errs.append(f"{rel}/manifest.json: rightSide.views[{vidx}] 必须为对象")
+                            errs.append(f"{mlabel}: rightSide.views[{vidx}] 必须为对象")
                             continue
                         vid = view.get("viewId")
                         if not isinstance(vid, str) or not vid.strip():
-                            errs.append(f"{rel}/manifest.json: rightSide.views[{vidx}].viewId 必须为非空字符串")
+                            errs.append(f"{mlabel}: rightSide.views[{vidx}].viewId 必须为非空字符串")
                         vslot = view.get("slot")
                         if vslot is not None and vslot not in ("compact", "sheet"):
-                            errs.append(f"{rel}/manifest.json: rightSide.views[{vidx}].slot={vslot!r} 仅允许 compact 或 sheet")
+                            errs.append(f"{mlabel}: rightSide.views[{vidx}].slot={vslot!r} 仅允许 compact 或 sheet")
                         for tkey in ("optimisticTitleTemplate", "optimisticSubtitleTemplate"):
                             tval = view.get(tkey)
                             if tval is not None:
                                 if not isinstance(tval, str):
-                                    errs.append(f"{rel}/manifest.json: rightSide.views[{vidx}].{tkey} 必须为字符串")
+                                    errs.append(f"{mlabel}: rightSide.views[{vidx}].{tkey} 必须为字符串")
                                 elif len(tval.encode("utf-8")) > MAX_OPTIMISTIC_TEMPLATE_BYTES:
                                     errs.append(
-                                        f"{rel}/manifest.json: rightSide.views[{vidx}].{tkey} 超过 {MAX_OPTIMISTIC_TEMPLATE_BYTES} 字节上限"
+                                        f"{mlabel}: rightSide.views[{vidx}].{tkey} 超过 {MAX_OPTIMISTIC_TEMPLATE_BYTES} 字节上限"
                                     )
-            if ui_mode == "html":
-                entry_rel = right_side.get("entry") or "./ui/index.html"
-                if not is_safe_relative(entry_rel):
-                    errs.append(f"{rel}/manifest.json: rightSide.entry {entry_rel!r} 必须为安全相对路径")
-                elif check_local_ui:
-                    target = (plugin_dir / entry_rel).resolve()
-                    try:
-                        target.relative_to(plugin_dir.resolve())
-                    except ValueError:
-                        errs.append(f"{rel}/manifest.json: rightSide.entry {entry_rel!r} 逃逸插件目录")
-                    else:
-                        if not target.is_file():
-                            errs.append(f"{rel}/manifest.json: html 入口文件缺失 {entry_rel!r}")
+
+            if ui_mode == "html" or "entry" in right_side:
+                entry_rel = right_side.get("entry")
+                if entry_rel is None and ui_mode == "html":
+                    entry_rel = "./ui/index.html"
+                errs.extend(
+                    _validate_plugin_relative_target(
+                        plugin_dir,
+                        entry_rel,
+                        f"{mlabel}: rightSide.entry",
+                        expect_kind="file",
+                        require_exists=check_local_ui,
+                    )
+                )
 
             sheet = right_side.get("sheet")
             if isinstance(sheet, dict):
                 policy = sheet.get("policy")
                 if policy is not None and policy not in ("locked-compact", "sheet-on-select", "sheet-on-open"):
-                    errs.append(f"{rel}/manifest.json: 非法 rightSide.sheet.policy={policy!r}")
+                    errs.append(f"{mlabel}: 非法 rightSide.sheet.policy={policy!r}")
                 ratio = sheet.get("defaultWidthRatio")
                 if ratio is not None:
-                    if not isinstance(ratio, (int, float)) or ratio < MIN_SHEET_RATIO or ratio > MAX_SHEET_RATIO:
+                    if isinstance(ratio, bool) or not isinstance(ratio, (int, float)) or ratio < MIN_SHEET_RATIO or ratio > MAX_SHEET_RATIO:
                         errs.append(
-                            f"{rel}/manifest.json: rightSide.sheet.defaultWidthRatio={ratio!r} 必须位于 [{MIN_SHEET_RATIO}, {MAX_SHEET_RATIO}]"
+                            f"{mlabel}: rightSide.sheet.defaultWidthRatio={ratio!r} 必须位于 [{MIN_SHEET_RATIO}, {MAX_SHEET_RATIO}]"
                         )
 
     tools = manifest.get("tools", [])
     if tools is not None:
         if not isinstance(tools, list):
-            errs.append(f"{rel}/manifest.json: tools 必须为数组")
+            errs.append(f"{mlabel}: tools 必须为数组")
         else:
             for tool in tools:
                 if not isinstance(tool, dict):
-                    errs.append(f"{rel}/manifest.json: tools 元素必须为对象")
+                    errs.append(f"{mlabel}: tools 元素必须为对象")
                     continue
                 tname = tool.get("name", "")
                 if not isinstance(tname, str) or not TOOL_NAME_RE.match(tname):
-                    errs.append(f"{rel}/manifest.json: 非法 tool.name={tname!r}")
+                    errs.append(f"{mlabel}: 非法 tool.name={tname!r}")
                 if not isinstance(tool.get("description"), str) or not tool["description"].strip():
-                    errs.append(f"{rel}/manifest.json: tool {tname!r} 缺少 description")
+                    errs.append(f"{mlabel}: tool {tname!r} 缺少 description")
+
+    slash_commands = manifest.get("slashCommands")
+    if slash_commands is not None:
+        if not isinstance(slash_commands, list):
+            errs.append(f"{mlabel}: slashCommands 必须为数组")
+        else:
+            seen_cmds: set[str] = set()
+            for idx, cmd in enumerate(slash_commands):
+                if not isinstance(cmd, dict):
+                    errs.append(f"{mlabel}: slashCommands[{idx}] 必须为对象")
+                    continue
+                extra_cmd_keys = sorted(set(cmd.keys()) - SLASH_COMMAND_ALLOWED_KEYS)
+                if extra_cmd_keys:
+                    errs.append(f"{mlabel}: slashCommands[{idx}] 包含未允许字段 {extra_cmd_keys!r}")
+                cname = cmd.get("name", "")
+                if not isinstance(cname, str) or not TOOL_NAME_RE.match(cname):
+                    errs.append(f"{mlabel}: 非法 slashCommands[{idx}].name={cname!r}")
+                elif cname in seen_cmds:
+                    errs.append(f"{mlabel}: slashCommands 存在重复命令名 {cname!r}")
+                else:
+                    seen_cmds.add(cname)
+                cdesc = cmd.get("description")
+                if not isinstance(cdesc, str) or not cdesc.strip():
+                    errs.append(f"{mlabel}: slashCommands[{idx}] ({cname!r}) 缺少 description")
+                chint = cmd.get("argumentHint")
+                if chint is not None and not isinstance(chint, str):
+                    errs.append(f"{mlabel}: slashCommands[{idx}].argumentHint 必须为字符串")
+
+    settings = manifest.get("settings")
+    if settings is not None:
+        if isinstance(settings, list):
+            seen_skeys: set[str] = set()
+            for idx, sitem in enumerate(settings):
+                if not isinstance(sitem, dict):
+                    errs.append(f"{mlabel}: settings[{idx}] 必须为对象")
+                    continue
+                extra_skeys = sorted(set(sitem.keys()) - SETTING_ITEM_ALLOWED_KEYS)
+                if extra_skeys:
+                    errs.append(f"{mlabel}: settings[{idx}] 包含未允许字段 {extra_skeys!r}")
+                skey = sitem.get("key", "")
+                if not isinstance(skey, str) or not SETTING_KEY_RE.match(skey):
+                    errs.append(f"{mlabel}: settings[{idx}].key {skey!r} 非法")
+                elif skey in seen_skeys:
+                    errs.append(f"{mlabel}: settings 存在重复 key {skey!r}")
+                else:
+                    seen_skeys.add(skey)
+                stype = sitem.get("type")
+                if stype is not None and stype not in SETTING_VALUE_TYPES:
+                    errs.append(f"{mlabel}: settings[{idx}].type={stype!r} 非法")
+                for bfield in ("required", "secret"):
+                    bval = sitem.get(bfield)
+                    if bval is not None and not isinstance(bval, bool):
+                        errs.append(f"{mlabel}: settings[{idx}].{bfield} 必须为布尔值")
+        elif isinstance(settings, dict):
+            for skey in settings.keys():
+                if not isinstance(skey, str) or not SETTING_KEY_RE.match(skey):
+                    errs.append(f"{mlabel}: settings 键 {skey!r} 非法")
+        else:
+            errs.append(f"{mlabel}: settings 必须为数组或对象")
 
     return errs
 
@@ -613,10 +795,12 @@ def validate_listing(
     expected_channel: str,
     valid_categories: set[str],
     root: Path | None = None,
+    manifest_sha256: str = "",
 ) -> list[str]:
     base = root if root is not None else ROOT
     errs: list[str] = []
     rel = _rel_label(plugin_dir, base)
+    llabel = f"{rel}/listing.json"
 
     required_fields = (
         "schemaVersion",
@@ -635,56 +819,85 @@ def validate_listing(
     )
     for field in required_fields:
         if field not in listing:
-            errs.append(f"{rel}/listing.json: 缺少必填字段 {field!r}")
+            errs.append(f"{llabel}: 缺少必填字段 {field!r}")
 
     if listing.get("schemaVersion") != 1:
-        errs.append(f"{rel}/listing.json: schemaVersion 必须为 1")
+        errs.append(f"{llabel}: schemaVersion 必须为 1")
 
     pid = listing.get("id")
     if pid != plugin_dir.name or pid != manifest.get("id"):
-        errs.append(f"{rel}/listing.json: id {pid!r} 必须与目录名及 manifest.json 一致")
+        errs.append(f"{llabel}: id {pid!r} 必须与目录名及 manifest.json 一致")
 
     channel = listing.get("channel")
     if channel != expected_channel:
-        errs.append(f"{rel}/listing.json: channel 应为 {expected_channel!r}，实际为 {channel!r}")
+        errs.append(f"{llabel}: channel 应为 {expected_channel!r}，实际为 {channel!r}")
 
     cats = listing.get("categories")
     if not isinstance(cats, list) or not cats:
-        errs.append(f"{rel}/listing.json: categories 必须为非空数组")
+        errs.append(f"{llabel}: categories 必须为非空数组")
     else:
         for c in cats:
             if c not in valid_categories:
-                errs.append(f"{rel}/listing.json: 未知分类 {c!r}")
+                errs.append(f"{llabel}: 未知分类 {c!r}")
 
     platforms = listing.get("platforms")
     if platforms is not None:
         if not isinstance(platforms, list) or any(p not in VALID_PLATFORMS for p in platforms):
-            errs.append(f"{rel}/listing.json: platforms 包含非法值 {platforms!r}")
+            errs.append(f"{llabel}: platforms 包含非法值 {platforms!r}")
 
     repo = listing.get("repository", "")
     if not isinstance(repo, str) or not repo.startswith("https://"):
-        errs.append(f"{rel}/listing.json: repository 必须为 https:// 链接")
+        errs.append(f"{llabel}: repository 必须为 https:// 链接")
 
     if listing.get("manifestPath") != "./manifest.json":
-        errs.append(f"{rel}/listing.json: manifestPath 必须固定为 './manifest.json'")
+        errs.append(f"{llabel}: manifestPath 必须固定为 './manifest.json'")
 
     source = listing.get("source")
     if not isinstance(source, dict):
-        errs.append(f"{rel}/listing.json: source 必须为对象")
+        errs.append(f"{llabel}: source 必须为对象")
     else:
         stype = source.get("type")
         if expected_channel == "builtin":
             if stype != "builtin" or listing.get("installable") is not False:
-                errs.append(f"{rel}/listing.json: builtin 通道必须设置 source.type='builtin' 且 installable=false")
+                errs.append(f"{llabel}: builtin 通道必须设置 source.type='builtin' 且 installable=false")
         elif expected_channel == "official":
             if stype not in ("monorepo", "external"):
-                errs.append(f"{rel}/listing.json: official 通道 source.type 必须为 monorepo 或 external")
+                errs.append(f"{llabel}: official 通道 source.type 必须为 monorepo 或 external")
         elif expected_channel == "community":
             if stype not in ("external", "monorepo"):
-                errs.append(f"{rel}/listing.json: community 通道 source.type 必须为 external 或 monorepo")
-            if listing.get("verified") is True:
-                # 社区插件默认 verified=false，除非官方人工审计后显式置 true
-                pass
+                errs.append(f"{llabel}: community 通道 source.type 必须为 external 或 monorepo")
+
+        release_url = source.get("releaseUrl")
+        if release_url is not None:
+            if not isinstance(release_url, str) or not release_url.startswith("https://") or has_duplicate_releases_segment(release_url):
+                errs.append(f"{llabel}: source.releaseUrl {release_url!r} 非法（须为 https:// 且禁止包含 '/releases/releases/'）")
+
+        src_artifacts = source.get("artifacts")
+        if src_artifacts is not None:
+            if not isinstance(src_artifacts, dict):
+                errs.append(f"{llabel}: source.artifacts 必须为对象")
+            else:
+                seen_native_shas: set[str] = set()
+                for plat, art in src_artifacts.items():
+                    if plat not in VALID_PLATFORMS:
+                        errs.append(f"{llabel}: source.artifacts 平台键 {plat!r} 非法")
+                    if not isinstance(art, dict):
+                        errs.append(f"{llabel}: source.artifacts[{plat!r}] 必须为对象")
+                        continue
+                    aurl = art.get("url", "")
+                    asha = str(art.get("sha256") or "").strip().lower()
+                    if not isinstance(aurl, str) or not aurl.startswith("https://") or is_private_or_loopback_host(aurl):
+                        errs.append(f"{llabel}: source.artifacts[{plat!r}].url {aurl!r} 必须为公网 https:// 地址")
+                    elif has_duplicate_releases_segment(aurl):
+                        errs.append(f"{llabel}: source.artifacts[{plat!r}].url {aurl!r} 包含非法重复路径段 '/releases/releases/'")
+                    if not SHA256_RE.match(asha):
+                        errs.append(f"{llabel}: source.artifacts[{plat!r}].sha256 {asha!r} 必须为 64 位小写 hex")
+                    elif manifest_sha256 and asha == manifest_sha256.lower():
+                        errs.append(f"{llabel}: source.artifacts[{plat!r}].sha256 严禁直接复用 manifestSha256")
+                    elif plat != "any":
+                        if asha in seen_native_shas:
+                            errs.append(f"{llabel}: source.artifacts 不同原生平台禁止复用相同压缩包 sha256 {asha!r}")
+                        seen_native_shas.add(asha)
 
     return errs
 
@@ -742,6 +955,9 @@ def collect_and_validate(root: Path | None = None) -> tuple[list[dict[str, Any]]
         errors.extend(scan_secrets((plugin_dir / "listing.json").read_text(encoding="utf-8"), f"{rel}/listing.json"))
         errors.extend(scan_secrets((plugin_dir / "manifest.json").read_text(encoding="utf-8"), f"{rel}/manifest.json"))
 
+        manifest_raw = (plugin_dir / "manifest.json").read_bytes()
+        manifest_sha256 = hashlib.sha256(manifest_raw).hexdigest()
+
         allow_reserved = expected_channel == "builtin"
         check_local_ui = listing.get("source", {}).get("type") == "monorepo"
 
@@ -754,7 +970,17 @@ def collect_and_validate(root: Path | None = None) -> tuple[list[dict[str, Any]]
                 root=base,
             )
         )
-        errors.extend(validate_listing(plugin_dir, listing, manifest, expected_channel, valid_categories, root=base))
+        errors.extend(
+            validate_listing(
+                plugin_dir,
+                listing,
+                manifest,
+                expected_channel,
+                valid_categories,
+                root=base,
+                manifest_sha256=manifest_sha256,
+            )
+        )
 
         pid = listing.get("id", "")
         if pid in seen_ids:
@@ -783,9 +1009,6 @@ def collect_and_validate(root: Path | None = None) -> tuple[list[dict[str, Any]]
                     )
                 else:
                     seen_artifact_types[normalized_type] = (str(pid), plugin_dir)
-
-        manifest_raw = (plugin_dir / "manifest.json").read_bytes()
-        manifest_sha256 = hashlib.sha256(manifest_raw).hexdigest()
 
         entries.append(
             {

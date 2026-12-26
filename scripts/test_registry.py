@@ -146,6 +146,234 @@ class MarketSecurityGatesTest(unittest.TestCase):
             self.assertTrue(item["hasScripts"])
             self.assertEqual(item["trustTier"], "T3")
 
+    def test_bug_0183_release_url_dedup_unlisted_legacy_and_trust_tier_no_downgrade(self) -> None:
+        # 1. 剥离尾部 /releases 与 /releases/download，绝不生成 /releases/releases/download/
+        self.assertEqual(
+            mr.build_github_release_asset_url(
+                "https://github.com/VerdorAI/VerdorPlugins/releases",
+                "0.1.0",
+                "github-url-preview",
+                "windows/arm64",
+            ),
+            "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-url-preview-0.1.0-windows-arm64.zip",
+        )
+        self.assertEqual(
+            mr.normalize_release_base_url("https://github.com/VerdorAI/VerdorPlugins/releases/download/"),
+            "https://github.com/VerdorAI/VerdorPlugins",
+        )
+
+        # 2. 未提供真实独立产物 sha256 的 legacy 条目严禁拿 manifestSha256 冒充，投影状态须为 unlisted
+        manifest_sha = "b" * 64
+        unbuilt_wire = mr.convert_legacy_plugin_to_market_item(
+            {
+                "id": "github-bridge",
+                "name": "GitHub 协同桥",
+                "channel": "official",
+                "installable": True,
+                "runtimeKind": "grpc",
+                "version": "0.1.0",
+                "platforms": ["darwin/arm64", "windows/arm64"],
+                "repository": "https://github.com/VerdorAI/VerdorPlugins",
+                "source": {"type": "monorepo"},
+                "manifestSha256": manifest_sha,
+            }
+        )
+        assert unbuilt_wire is not None
+        self.assertEqual(unbuilt_wire["status"], "unlisted")
+        self.assertEqual(unbuilt_wire["versions"][0]["status"], "unlisted")
+        self.assertEqual(unbuilt_wire["versions"][0]["artifacts"], [])
+
+        # 若故意拿 manifestSha256 填入 source.artifacts，同样不得作为 live 产物放行
+        spoofed_wire = mr.convert_legacy_plugin_to_market_item(
+            {
+                "id": "github-bridge",
+                "name": "GitHub 协同桥",
+                "channel": "official",
+                "installable": True,
+                "runtimeKind": "grpc",
+                "version": "0.1.0",
+                "repository": "https://github.com/VerdorAI/VerdorPlugins",
+                "source": {
+                    "type": "external",
+                    "releaseUrl": "https://github.com/VerdorAI/VerdorPlugins/releases",
+                    "artifacts": {"darwin/arm64": {"sha256": manifest_sha}},
+                },
+                "manifestSha256": manifest_sha,
+            }
+        )
+        assert spoofed_wire is not None
+        self.assertEqual(spoofed_wire["status"], "unlisted")
+        self.assertEqual(spoofed_wire["versions"][0]["artifacts"], [])
+
+        # 提供真实独立 sha256 时才可投影为 live，且自动剥离 releaseUrl 尾部 /releases
+        real_sha = "a" * 64
+        published_wire = mr.convert_legacy_plugin_to_market_item(
+            {
+                "id": "github-url-preview",
+                "name": "URL Preview",
+                "channel": "community",
+                "installable": True,
+                "runtimeKind": "wasm",
+                "version": "0.1.0",
+                "repository": "https://github.com/VerdorAI/VerdorPlugins",
+                "source": {
+                    "type": "external",
+                    "releaseUrl": "https://github.com/VerdorAI/VerdorPlugins/releases",
+                    "artifacts": {"any": {"sha256": real_sha}},
+                },
+                "manifestSha256": manifest_sha,
+            }
+        )
+        assert published_wire is not None
+        self.assertEqual(published_wire["status"], "live")
+        self.assertEqual(
+            published_wire["versions"][0]["artifacts"][0]["url"],
+            "https://github.com/VerdorAI/VerdorPlugins/releases/download/v0.1.0/github-url-preview-0.1.0-any.zip",
+        )
+
+        # 3. derive_trust_tier 严格按 T3 > T2 > T1 > T0 判定，绝不因远程 MCP 提前返回 T1 跳过 T3
+        self.assertEqual(
+            mr.derive_trust_tier(
+                {
+                    "kind": "skill",
+                    "mcpServers": [{"name": "remote", "transport": "http", "url": "https://mcp.example.com/sse"}],
+                    "versions": [{"artifacts": [{"target": "any", "format": "skill_zip"}]}],
+                },
+                has_scripts=True,
+            ),
+            "T3",
+        )
+        self.assertEqual(
+            mr.derive_trust_tier(
+                {
+                    "kind": "mcp_server",
+                    "mcpServers": [{"name": "remote", "transport": "http", "url": "https://mcp.example.com/mcp"}],
+                    "versions": [{"artifacts": [{"target": "any", "format": "npm_pkg"}]}],
+                }
+            ),
+            "T3",
+        )
+        self.assertEqual(
+            mr.derive_trust_tier(
+                {
+                    "kind": "skill",
+                    "permissions": ["network:api.github.com"],
+                    "versions": [{"artifacts": [{"target": "any", "format": "skill_zip"}]}],
+                }
+            ),
+            "T1",
+        )
+
+    def test_curated_entry_rejects_invalid_permissions_abilities_and_duplicate_releases_url(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            entry = root / "registry" / "mcps" / "acme" / "bad-perms"
+            entry.mkdir(parents=True)
+            (entry / "OVERVIEW.md").write_text("## 能做什么\n测试权限校验。\n", encoding="utf-8")
+            (entry / "listing.json").write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "id": "acme/bad-perms",
+                        "section": "mcp_skills",
+                        "kind": "mcp_server",
+                        "displayName": "Bad Perms",
+                        "summary": "测试非法权限与重复 releases 路径拦截",
+                        "categories": ["mcp"],
+                        "license": "MIT",
+                        "repository": "https://github.com/acme/bad-perms",
+                        "verificationBadge": "community",
+                        "abilities": {"provides": ["host.http@v1"], "uses": ["unknown.ability@v1"]},
+                        "permissions": ["net:evil.example.com", "exec:npx", "mcp:stdio:bad__id"],
+                        "versions": [
+                            {
+                                "version": "1.0.0",
+                                "status": "live",
+                                "artifacts": [
+                                    {
+                                        "target": "windows-arm64",
+                                        "format": "mcpb",
+                                        "url": "https://github.com/acme/bad-perms/releases/releases/download/v1.0.0/pkg.zip",
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            _, errs = mr.validate_curated_entry(
+                entry,
+                expected_section="mcp_skills",
+                expected_kind_group="mcps",
+                valid_categories={"mcp"},
+                root=root,
+            )
+            self.assertTrue(any("net:evil.example.com" in e for e in errs), errs)
+            self.assertTrue(any("exec:npx" in e for e in errs), errs)
+            self.assertTrue(any("mcp:stdio:bad__id" in e for e in errs), errs)
+            self.assertTrue(any("host.http@v1" in e for e in errs), errs)
+            self.assertTrue(any("/releases/releases/" in e for e in errs), errs)
+
+    def test_manifest_daemon_aligned_fields_and_symlink_escape_guards(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            pdir = root / "verdor-demo"
+            (pdir / "assets").mkdir(parents=True)
+            (pdir / "assets" / "icon.svg").write_text("<svg/>", encoding="utf-8")
+            (pdir / "skills").mkdir()
+            (pdir / "ui").mkdir()
+            (pdir / "ui" / "index.html").write_text("<html></html>", encoding="utf-8")
+            (pdir / "mcp-sub").mkdir()
+
+            valid_manifest = {
+                "schemaVersion": 1,
+                "id": "verdor-demo",
+                "displayName": "Demo",
+                "version": "0.2.0",
+                "icon": "assets/icon.svg",
+                "i18n": {
+                    "zh-CN": {"displayName": "演示", "description": "中文说明"},
+                    "en-US": {"displayName": "Demo", "description": "English description"},
+                },
+                "runtime": {"kind": "builtin", "minHostProtocol": 1},
+                "skillDirs": ["skills"],
+                "mcpServers": [
+                    {
+                        "id": "p-demo-fs",
+                        "name": "filesystem",
+                        "transport": "stdio",
+                        "command": "npx",
+                        "args": ["-y", "@modelcontextprotocol/server-filesystem"],
+                        "cwd": "mcp-sub",
+                    }
+                ],
+                "abilities": {"provides": ["command.slash@v1", "ui.right_side@v1", "ui.iframe@v1"], "uses": []},
+                "permissions": ["mcp:stdio:p-demo-fs", "mcp:remote:context7"],
+                "rightSide": {"register": True, "uiMode": "html", "entry": "./ui/index.html"},
+                "slashCommands": [{"name": "review", "description": "执行代码审查", "argumentHint": "[branch]"}],
+                "settings": [{"key": "defaultBranch", "type": "string", "default": "main", "required": False}],
+            }
+            self.assertEqual(
+                reg.validate_manifest(pdir, valid_manifest, allow_reserved=True, check_local_ui=True),
+                [],
+            )
+
+            # 拦截 __ MCP ID、.. 逃逸 cwd 与软链 icon / skillDirs / rightSide.entry
+            os.symlink(pdir / "assets" / "icon.svg", pdir / "assets" / "link-icon.svg")
+            bad_manifest = json.loads(json.dumps(valid_manifest))
+            bad_manifest["icon"] = "assets/link-icon.svg"
+            bad_manifest["skillDirs"] = ["../outside-skills"]
+            bad_manifest["rightSide"]["entry"] = "../escape.html"
+            bad_manifest["mcpServers"][0]["id"] = "bad__mcp"
+            bad_manifest["mcpServers"][0]["cwd"] = "../outside"
+            errs = reg.validate_manifest(pdir, bad_manifest, allow_reserved=True, check_local_ui=True)
+            self.assertTrue(any("icon" in e and "符号链接" in e for e in errs), errs)
+            self.assertTrue(any("skillDirs[0]" in e for e in errs), errs)
+            self.assertTrue(any("rightSide.entry" in e for e in errs), errs)
+            self.assertTrue(any("bad__mcp" in e for e in errs), errs)
+            self.assertTrue(any("mcpServers[0].cwd" in e for e in errs), errs)
+
 
 class ArtifactManifestValidationTest(unittest.TestCase):
     def _base_manifest(self, plugin_id: str = "demo-diagram") -> dict:

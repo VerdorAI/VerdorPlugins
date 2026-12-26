@@ -2,14 +2,15 @@
  * VerdorPlugins Cloudflare Workers 边缘市场 API（零外部依赖 ESM）。
  *
  * 依据 `VerdorDocument/engineering/design/0037-product-verdor-plugins-marketplace-design.md` §二.5
- * 实现完整的 `verdor-market.v1` 公开只读契约、CI 签名同步入口与上游定时同步框架：
+ * 实现完整的 `verdor-market.v1` 公开只读契约、受控 R2 资源包直发、CI 签名同步入口与上游定时同步框架：
  * - `GET  /api/v1/meta`
  * - `GET  /api/v1/catalog`
  * - `GET  /api/v1/items/:namespace/:slug`
  * - `POST /api/v1/updates/check`
  * - `GET  /api/v1/snapshot`（支持强 `ETag`、`If-None-Match` -> `304 Not Modified`）
- * - `POST /api/internal/v1/sync`（HMAC-SHA256 常量时间验签 + 防重放时间戳窗口）
- * - `scheduled()` 上游 Cron 同步（Official MCP Registry / 技能目录 + 精选覆盖去重）
+ * - `GET  /bundles/*`（从 R2 `MARKET_ASSETS` 读取受控 `.zip` 技能/插件包，未命中严格返 404 JSON，禁回退 SPA）
+ * - `POST /api/internal/v1/sync`（HMAC-SHA256 常量时间验签 + 防重放时间戳窗口 + D1 下架/通告全量对账清理）
+ * - `scheduled()` 上游 Cron 同步（Official MCP Registry / 技能目录 + SSRF 过滤 + 精选覆盖去重）
  *
  * 代码仅使用标准 Fetch API 与 WebCrypto (`crypto.subtle`)，可同时在 Cloudflare Workers 与 Node.js 22+ 中直接运行与测试。
  */
@@ -21,7 +22,8 @@ const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 24;
 const MAX_SYNC_SKEW_MS = 5 * 60 * 1000;
 const TRUST_TIERS = new Set(["T0", "T1", "T2", "T3"]);
-const BADGES = new Set(["official", "verified", "community"]);
+const BADGES = new Set(["official", "verified", "upstream", "community"]);
+const BADGE_RANK = { official: 4, verified: 3, upstream: 2, community: 1 };
 const SECTIONS = new Set(["plugins", "mcp_skills"]);
 const KINDS = new Set([
   "wasm_plugin",
@@ -30,6 +32,9 @@ const KINDS = new Set([
   "mcp_server",
   "skill",
 ]);
+const BUNDLE_KEY_RE =
+  /^bundles\/(skills|plugins|mcps)\/[a-z][a-z0-9-]{1,31}\/[a-z][a-z0-9-]{1,47}\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.zip$/;
+const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
 
 /**
  * 内存快照回退存储：在未挂载 D1/R2 或本地开发/单测场景下可由 `/api/internal/v1/sync` 或 `env.STATIC_SNAPSHOT` 提供服务。
@@ -61,10 +66,15 @@ function errorResponse(status, code, message) {
 }
 
 /**
- * 计算文本的 SHA-256 十六进制摘要（标准 WebCrypto）。
+ * 计算文本或二进制缓冲区的 SHA-256 十六进制摘要（标准 WebCrypto）。
  */
-async function sha256Hex(text) {
-  const bytes = new TextEncoder().encode(text);
+async function sha256Hex(input) {
+  const bytes =
+    typeof input === "string"
+      ? new TextEncoder().encode(input)
+      : input instanceof Uint8Array
+        ? input
+        : new Uint8Array(input);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return bytesToHex(new Uint8Array(digest));
 }
@@ -89,6 +99,146 @@ function timingSafeEqualHex(a, b) {
     diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
   return diff === 0;
+}
+
+function isPrivateOrReservedIpv4(host) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) {
+    return false;
+  }
+  const octets = m.slice(1).map((n) => Number.parseInt(n, 10));
+  if (octets.some((n) => !Number.isFinite(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b, c] = octets;
+  if (a === 0 || a === 10 || a === 127 || a >= 224) {
+    return true;
+  }
+  if (a === 169 && b === 254) {
+    return true;
+  }
+  if (a === 172 && b >= 16 && b <= 31) {
+    return true;
+  }
+  if (a === 192 && b === 168) {
+    return true;
+  }
+  if (a === 100 && b >= 64 && b <= 127) {
+    return true;
+  }
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) {
+    return true;
+  }
+  if (a === 198 && (b === 18 || b === 19)) {
+    return true;
+  }
+  if (a === 198 && b === 51 && c === 100) {
+    return true;
+  }
+  if (a === 203 && b === 0 && c === 113) {
+    return true;
+  }
+  return false;
+}
+
+function isPrivateOrReservedIpv6(rawHost) {
+  const host = rawHost.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!host.includes(":")) {
+    return false;
+  }
+  if (host === "::" || host === "::1" || host.startsWith("0:0:0:0:0:0:0:")) {
+    return true;
+  }
+  if (
+    host.startsWith("fc") ||
+    host.startsWith("fd") ||
+    host.startsWith("fe8") ||
+    host.startsWith("fe9") ||
+    host.startsWith("fea") ||
+    host.startsWith("feb") ||
+    host.startsWith("ff") ||
+    host.startsWith("100:") ||
+    host.startsWith("2001:db8:")
+  ) {
+    return true;
+  }
+  if (host.startsWith("::ffff:")) {
+    const tail = host.slice("::ffff:".length);
+    if (tail.includes(".")) {
+      return isPrivateOrReservedIpv4(tail);
+    }
+    const hexMatch = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(tail);
+    if (hexMatch) {
+      const hi = Number.parseInt(hexMatch[1], 16);
+      const lo = Number.parseInt(hexMatch[2], 16);
+      const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isPrivateOrReservedIpv4(ipv4);
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 校验公网 HTTPS URL，阻断回环、私网、链路本地元数据地址、单标签内网主机名与非 HTTPS 协议（SSRF 防护）。
+ */
+export function isSafePublicHttpsUrl(rawUrl) {
+  if (typeof rawUrl !== "string") {
+    return false;
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed || CONTROL_CHAR_RE.test(trimmed)) {
+    return false;
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:") {
+    return false;
+  }
+  if (parsed.username || parsed.password) {
+    return false;
+  }
+  const host = (parsed.hostname || "").trim().toLowerCase().replace(/\.$/, "");
+  if (!host) {
+    return false;
+  }
+  if (
+    host === "localhost" ||
+    host === "localhost.localdomain" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return false;
+  }
+  if (host.startsWith("[") || host.includes(":")) {
+    return !isPrivateOrReservedIpv6(host);
+  }
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    return !isPrivateOrReservedIpv4(host);
+  }
+  if (!host.includes(".")) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * 规范化上游服务 slug：强制首字符为小写字母、总长度位于 [2, 48] 且匹配 `^[a-z][a-z0-9-]{1,47}$`。
+ */
+export function normalizeUpstreamSlug(rawName) {
+  const slug = String(rawName || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[^a-z]+/, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "");
+  return /^[a-z][a-z0-9-]{1,47}$/.test(slug) ? slug : "";
 }
 
 /**
@@ -217,10 +367,18 @@ async function persistSnapshot(rawSnapshot, env = {}) {
   return normalized;
 }
 
-async function upsertSnapshotToD1(db, snapshot) {
+export async function upsertSnapshotToD1(db, snapshot) {
   const statements = [];
-  for (const item of snapshot.items) {
+  const activeCuratedIds = new Set();
+
+  for (const item of snapshot.items || []) {
     const originKind = item.originKind === "upstream" ? "upstream" : "curated";
+    if (originKind === "curated") {
+      activeCuratedIds.add(item.id);
+    }
+    const safeBadge = BADGES.has(item.verificationBadge)
+      ? item.verificationBadge
+      : "community";
     statements.push(
       db
         .prepare(
@@ -283,7 +441,7 @@ async function upsertSnapshotToD1(db, snapshot) {
           item.iconUrl || "",
           item.overviewMarkdown || "",
           item.trustTier || "T3",
-          item.verificationBadge || "community",
+          safeBadge,
           item.latestVersion || "0.0.0",
           item.updatedAt || new Date().toISOString(),
           Number(item.popularScore || 0),
@@ -300,6 +458,20 @@ async function upsertSnapshotToD1(db, snapshot) {
     );
   }
 
+  // 对账清理已从本次快照移除的旧 curated 条目（避免单条 SQL 超出 D1 绑定参数上限，同时保留 upstream 条目）。
+  const existingCurated = await db
+    .prepare("SELECT id FROM listings WHERE origin_kind = 'curated'")
+    .all();
+  for (const row of existingCurated?.results || []) {
+    if (row?.id && !activeCuratedIds.has(row.id)) {
+      statements.push(
+        db.prepare("DELETE FROM listings WHERE id = ? AND origin_kind = 'curated'").bind(row.id)
+      );
+    }
+  }
+
+  // 全量对账更新安全通告，彻底清理已撤回或主键字段（severity/reason）已变更的旧 advisories。
+  statements.push(db.prepare("DELETE FROM advisories"));
   for (const adv of snapshot.advisories || []) {
     statements.push(
       db
@@ -392,7 +564,8 @@ function compareSemver(a, b) {
 
 /**
  * 合并上游 MCP/Skill 镜像条目至现有快照：
- * 精选条目（curated）永远具有更高优先级，按 `id` 或 `repository` 去重，绝不覆盖精选文案与徽章。
+ * 精选条目（curated）永远具有更高优先级，按 `id` 或 `repository` 去重，绝不覆盖精选文案与徽章；
+ * 上游条目仅允许 `upstream` 或 `community` 徽章，禁止伪造 `official` / `verified`。
  */
 export function mergeUpstreamItems(snapshot, upstreamItems) {
   const existingIds = new Set();
@@ -415,9 +588,10 @@ export function mergeUpstreamItems(snapshot, upstreamItems) {
     if (repo) {
       existingRepos.add(repo);
     }
+    const badge = candidate.verificationBadge === "upstream" ? "upstream" : "community";
     merged.push({
       ...candidate,
-      verificationBadge: "community",
+      verificationBadge: badge,
       originKind: "upstream",
     });
   }
@@ -525,9 +699,8 @@ function handleCatalog(loaded, url) {
     if (scoreDiff !== 0) {
       return scoreDiff;
     }
-    const badgeRank = { official: 3, verified: 2, community: 1 };
     const badgeDiff =
-      (badgeRank[b.verificationBadge] || 0) - (badgeRank[a.verificationBadge] || 0);
+      (BADGE_RANK[b.verificationBadge] || 0) - (BADGE_RANK[a.verificationBadge] || 0);
     if (badgeDiff !== 0) {
       return badgeDiff;
     }
@@ -633,6 +806,99 @@ function handleSnapshot(loaded, request, env) {
   return new Response(loaded.body, { status: 200, headers });
 }
 
+/**
+ * 处理 `GET /bundles/*` 受控资源包下载：
+ * 严格校验白名单路径（拒绝 `..`、控制字符、反斜杠、编码绕过与非 `.zip` 后缀），
+ * 从 R2 `env.MARKET_ASSETS` 读取对象并返回 `application/zip`；未绑定或未命中严格返回 404 JSON，绝不回落 SPA。
+ */
+async function handleBundleDownload(request, rawPathname, env = {}) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return errorResponse(405, "method_not_allowed", "资源包下载仅支持 GET 或 HEAD 请求");
+  }
+
+  if (!rawPathname.startsWith("/bundles/") || CONTROL_CHAR_RE.test(rawPathname) || rawPathname.includes("\\")) {
+    return errorResponse(400, "invalid_bundle_path", "非法的资源包路径");
+  }
+
+  const objectKey = rawPathname.slice(1);
+  let decodedKey;
+  try {
+    decodedKey = decodeURIComponent(objectKey);
+  } catch {
+    return errorResponse(400, "invalid_bundle_path", "非法的资源包路径编码");
+  }
+
+  if (
+    decodedKey !== objectKey ||
+    CONTROL_CHAR_RE.test(decodedKey) ||
+    decodedKey.includes("..") ||
+    decodedKey.includes("\\") ||
+    !decodedKey.endsWith(".zip") ||
+    !BUNDLE_KEY_RE.test(decodedKey)
+  ) {
+    return errorResponse(400, "invalid_bundle_path", "资源包路径不在受控白名单内");
+  }
+
+  if (!env.MARKET_ASSETS || typeof env.MARKET_ASSETS.get !== "function") {
+    return errorResponse(404, "bundle_not_found", `资源包不存在: ${objectKey}`);
+  }
+
+  const obj = await env.MARKET_ASSETS.get(objectKey);
+  if (!obj) {
+    return errorResponse(404, "bundle_not_found", `资源包不存在: ${objectKey}`);
+  }
+
+  let rawEtag =
+    (typeof obj.httpEtag === "string" && obj.httpEtag.trim()) ||
+    (typeof obj.etag === "string" && obj.etag.trim()) ||
+    "";
+  let payload = obj.body;
+  if (!rawEtag) {
+    const buf =
+      typeof obj.arrayBuffer === "function"
+        ? await obj.arrayBuffer()
+        : payload instanceof Uint8Array
+          ? payload
+          : new Uint8Array(0);
+    const hash = await sha256Hex(buf);
+    rawEtag = `"${hash.slice(0, 32)}"`;
+    payload = buf;
+  } else if (!rawEtag.startsWith('"')) {
+    rawEtag = `"${rawEtag}"`;
+  } else if (payload === undefined && typeof obj.arrayBuffer === "function") {
+    payload = await obj.arrayBuffer();
+  }
+
+  const ifNoneMatch = request.headers.get("if-none-match");
+  if (ifNoneMatch && ifNoneMatch.trim() === rawEtag) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        etag: rawEtag,
+        "x-content-type-options": "nosniff",
+        "cache-control": "public, max-age=3600",
+        "access-control-allow-origin": "*",
+      },
+    });
+  }
+
+  const headers = new Headers({
+    "content-type": "application/zip",
+    "x-content-type-options": "nosniff",
+    etag: rawEtag,
+    "cache-control": "public, max-age=3600",
+    "access-control-allow-origin": "*",
+  });
+  if (typeof obj.size === "number" && Number.isFinite(obj.size)) {
+    headers.set("content-length", String(obj.size));
+  }
+
+  return new Response(request.method === "HEAD" ? null : payload, {
+    status: 200,
+    headers,
+  });
+}
+
 async function handleInternalSync(request, env) {
   const secret = String(env.SYNC_HMAC_SECRET || "").trim();
   if (!secret) {
@@ -686,12 +952,15 @@ export async function syncUpstreamCatalog(env = {}, fetchImpl = fetch) {
   if (String(env.UPSTREAM_SYNC_ENABLED || "true").toLowerCase() !== "true") {
     return { skipped: true, added: 0 };
   }
-  const current = await loadSnapshot(env);
   const endpoint = (env.UPSTREAM_MCP_REGISTRY_URL || "").trim();
   if (!endpoint) {
     return { skipped: true, added: 0, reason: "no upstream endpoint configured" };
   }
+  if (!isSafePublicHttpsUrl(endpoint)) {
+    throw new Error("upstream endpoint rejected by SSRF policy");
+  }
 
+  const current = await loadSnapshot(env);
   const resp = await fetchImpl(endpoint, {
     headers: { accept: "application/json", "user-agent": "VerdorPlugins-Sync/1" },
   });
@@ -702,41 +971,53 @@ export async function syncUpstreamCatalog(env = {}, fetchImpl = fetch) {
   const rawServers = Array.isArray(data?.servers) ? data.servers : [];
   const upstreamItems = [];
   for (const srv of rawServers) {
-    const slug = String(srv?.name || "")
-      .toLowerCase()
-      .replace(/[^a-z0-9-]+/g, "-")
-      .replace(/^-+|-+$/g, "");
+    const slug = normalizeUpstreamSlug(srv?.name);
     if (!slug) {
       continue;
     }
-    const remoteUrl = srv?.remotes?.[0]?.url || "";
-    const isRemote = remoteUrl.startsWith("https://");
+
+    const rawRemoteUrl = String(srv?.remotes?.[0]?.url || "").trim();
+    if (rawRemoteUrl && !isSafePublicHttpsUrl(rawRemoteUrl)) {
+      // 显式配置了回环/内网/非 HTTPS 远程端点的上游条目直接过滤丢弃，阻断 SSRF 投毒。
+      continue;
+    }
+
+    const rawRepoUrl = String(srv?.repository?.url || "").trim();
+    if (rawRepoUrl && !isSafePublicHttpsUrl(rawRepoUrl)) {
+      continue;
+    }
+
+    const isRemote = Boolean(rawRemoteUrl);
+    const artifacts = isRemote
+      ? [{ target: "any", format: "remote_mcp", url: rawRemoteUrl }]
+      : [];
+    const itemStatus = artifacts.length > 0 ? "live" : "unlisted";
+    const version = String(srv?.version || "0.1.0");
+
     upstreamItems.push({
       schemaVersion: 1,
       id: `community/${slug}`,
       section: "mcp_skills",
       kind: "mcp_server",
-      displayName: String(srv?.title || srv?.name || slug),
+      displayName: String(srv?.title || srv?.name || slug).slice(0, 80),
       summary: String(srv?.description || "来自社区 MCP 注册表的外部服务条目。").slice(0, 140),
       author: String(srv?.vendor || "Community"),
       categories: ["mcp"],
       tags: ["mcp", "upstream"],
       license: String(srv?.license || "Unknown"),
-      repository: String(srv?.repository?.url || ""),
+      repository: rawRepoUrl,
       overviewMarkdown: `## 能做什么\n\n${String(srv?.description || "上游同步 MCP 服务。")}\n\n## 工作方式\n\n通过标准 MCP 协议接入当前设备。\n\n## 使用准备\n\n安装前请核对端点地址或本机启动命令。\n\n## 权限与数据去向\n\n由社区上游注册表同步，安装前请确认信任范围。`,
       trustTier: isRemote ? "T1" : "T3",
-      verificationBadge: "community",
-      latestVersion: String(srv?.version || "0.1.0"),
+      verificationBadge: "upstream",
+      latestVersion: version,
       updatedAt: String(srv?.updatedAt || new Date().toISOString()),
-      status: "live",
+      status: itemStatus,
       hasScripts: false,
       versions: [
         {
-          version: String(srv?.version || "0.1.0"),
-          status: "live",
-          artifacts: isRemote
-            ? [{ target: "any", format: "remote_mcp", url: remoteUrl }]
-            : [],
+          version,
+          status: itemStatus,
+          artifacts,
         },
       ],
     });
@@ -773,7 +1054,12 @@ export default {
     }
 
     const url = new URL(request.url);
-    const pathname = url.pathname.replace(/\/+$/, "") || "/";
+    const rawPathname = url.pathname || "/";
+    const pathname = rawPathname.replace(/\/+$/, "") || "/";
+
+    if (pathname === "/bundles" || rawPathname.startsWith("/bundles/")) {
+      return handleBundleDownload(request, rawPathname, env);
+    }
 
     if (request.method === "GET" && pathname === "/api/v1/meta") {
       const loaded = await loadSnapshot(env);

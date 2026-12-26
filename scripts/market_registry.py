@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,108 @@ MARKET_LISTING_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,31}/[a-z][a-z0-9-]{1,47}$"
 SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$")
 SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
+MCP_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+ABILITY_RE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*@v[1-9][0-9]*$")
+
+PROVIDES_ABILITIES = {
+    "ai.tools@v1",
+    "ui.right_side@v1",
+    "ui.sdui@v1",
+    "ui.iframe@v1",
+    "ui.tui_canvas@v1",
+    "link.card@v1",
+    "board.status@v1",
+    "command.slash@v1",
+    "context.mention@v1",
+    "git.commit_message@v1",
+    "artifact.type@v1",
+}
+
+USES_ABILITIES = {
+    "host.http@v1",
+    "host.secret@v1",
+    "host.session@v1",
+    "host.ui_effect@v1",
+    "host.storage@v1",
+    "host.session_read@v1",
+    "host.session_delivery@v1",
+    "host.workspace@v1",
+    "host.git@v1",
+    "host.project@v1",
+    "host.usage@v1",
+    "host.catalog@v1",
+    "host.events@v1",
+    "host.artifact@v1",
+    "host.auth@v1",
+}
+
+ALLOWED_ARTIFACT_PERMISSIONS = {
+    "artifact:read",
+    "artifact:write",
+    "artifact:comment",
+}
+
+FIXED_PERMISSIONS = {
+    "ui:open_tab",
+    "ui:open_sheet",
+    "ui:sheet",
+    "ui:toast",
+    "ui:compose_quote",
+    "ui:navigate",
+    "auth:account",
+    "storage:own",
+    "session:send",
+    "session:read",
+    "session:context",
+    "session:state",
+    "session:list",
+    "session:recap",
+    "session:commands",
+    "subsession:read",
+    "session:deliver",
+    "session:delivery_read",
+    "session:queue_read",
+    "project:read",
+    "workspace:list",
+    "workspace:read",
+    "workspace:mention",
+    "workspace:write",
+    "workspace:create",
+    "git:status",
+    "git:diff",
+    "git:history",
+    "git:worktrees",
+    "git:stage",
+    "git:commit",
+    "git:worktree_create",
+    "usage:project",
+    "usage:global",
+    "quota:read",
+    "quota:refresh",
+    "catalog:read",
+    "skills:list",
+    "skills:read",
+    "mcp:catalog",
+    "background:status",
+    "events:session",
+    "events:runtime",
+    "events:turn",
+    "events:delivery",
+    "events:subsession",
+    "events:workspace",
+    "events:project",
+    "events:quota",
+    "events:catalog",
+    "events:background",
+    "events:approval",
+    "artifact:read",
+    "artifact:write",
+    "artifact:comment",
+}
+
+NETWORK_PERM_RE = re.compile(r"^network:[a-zA-Z0-9.-]+(:[0-9]+)?$")
+SECRET_PERM_RE = re.compile(r"^secret:[a-zA-Z0-9_.-]+$")
+MCP_PERM_RE = re.compile(r"^mcp:(?:stdio|remote):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$")
 
 VALID_SECTIONS = {"plugins", "mcp_skills"}
 VALID_KINDS = {"wasm_plugin", "grpc_plugin", "bundle_plugin", "mcp_server", "skill"}
@@ -32,6 +135,7 @@ VALID_TARGETS = {
     "linux-amd64",
     "linux-arm64",
     "windows-amd64",
+    "windows-arm64",
 }
 VALID_FORMATS = {
     "vpkg_zip",
@@ -52,7 +156,7 @@ BADGE_IMAGE_RE = re.compile(
     re.IGNORECASE,
 )
 INSTALL_CMD_BLOCK_RE = re.compile(
-    r"```[^\n]*\n[\s\S]*?\b(?:npm\s+install|npm\s+i\b|pnpm\s+add|yarn\s+add|pip\s+install|verdor\s+market\s+install|git\s+clone|curl\s+[^\n]*\|\s*(?:ba)?sh)\b[\s\S]*?```",
+    r"```[^\n]*\n[\s\S]*?\b(?:npm\s+install|npm\s+i\b|pnpm\s+add|yarn\s+add|pip\s+install|verdor(?:-cli)?\s+market\s+install|git\s+clone|curl\s+[^\n]*\|\s*(?:ba)?sh)\b[\s\S]*?```",
     re.IGNORECASE,
 )
 FORBIDDEN_OVERVIEW_HEADING_RE = re.compile(
@@ -79,13 +183,136 @@ PROMPT_EXFIL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+def is_valid_permission(perm: str) -> bool:
+    """判断单个权限声明是否属于 VerdorDaemon 规范权限词典。"""
+    if perm in FIXED_PERMISSIONS or NETWORK_PERM_RE.match(perm) or SECRET_PERM_RE.match(perm):
+        return True
+    m = MCP_PERM_RE.match(perm)
+    if m and "__" not in m.group(1):
+        return True
+    return False
+
+
+def validate_permission_list(permissions: Any, label: str) -> list[str]:
+    """统一校验 manifest.json 与精选 listing.json 的 permissions 数组。"""
+    errs: list[str] = []
+    if permissions is None:
+        return errs
+    if not isinstance(permissions, list):
+        errs.append(f"{label}: permissions 必须为数组")
+        return errs
+    for perm in permissions:
+        if not isinstance(perm, str) or not perm.strip():
+            errs.append(f"{label}: permissions 含非法空项 {perm!r}")
+        elif perm.strip().lower().startswith("events:") and "*" in perm:
+            errs.append(f"{label}: 禁止使用事件通配符权限 {perm!r}，请声明具体事件域")
+        elif perm.strip().lower().startswith("artifact:"):
+            if perm not in ALLOWED_ARTIFACT_PERMISSIONS:
+                errs.append(
+                    f"{label}: 非法产物权限声明 {perm!r}（仅允许 artifact:read、artifact:write、artifact:comment，严禁通配符或 artifact:erase）"
+                )
+        elif not is_valid_permission(perm):
+            errs.append(f"{label}: 未知或非法权限声明 {perm!r}（须对齐 Daemon 规范权限词典）")
+    return errs
+
+
+def validate_abilities_dict(
+    abilities: Any,
+    label: str,
+    *,
+    required: bool = False,
+    forbid_artifact_reason: str | None = None,
+) -> tuple[list[str], list[str], list[str]]:
+    """统一校验 abilities.provides 与 abilities.uses 白名单及方向约束。"""
+    errs: list[str] = []
+    provides_list: list[str] = []
+    uses_list: list[str] = []
+    if abilities is None:
+        if required:
+            errs.append(f"{label}: 缺少 abilities 对象")
+        return provides_list, uses_list, errs
+
+    if not isinstance(abilities, dict):
+        errs.append(f"{label}: abilities 必须为对象")
+        return provides_list, uses_list, errs
+
+    extra_keys = sorted(set(abilities.keys()) - {"provides", "uses"})
+    if extra_keys:
+        errs.append(f"{label}: abilities 包含未允许字段 {extra_keys!r}")
+
+    provides = abilities.get("provides", [])
+    uses = abilities.get("uses", [])
+    if not isinstance(provides, list) or not isinstance(uses, list):
+        errs.append(f"{label}: abilities.provides 与 uses 必须为数组")
+        return provides_list, uses_list, errs
+
+    for ab in provides:
+        if not isinstance(ab, str) or not ABILITY_RE.match(ab):
+            errs.append(f"{label}: 非法 provides ability {ab!r}")
+        elif ab in USES_ABILITIES:
+            errs.append(f"{label}: {ab!r} 属于 uses 能力，不能放入 provides")
+        elif ab not in PROVIDES_ABILITIES:
+            errs.append(f"{label}: 未知 provides ability {ab!r}")
+        else:
+            provides_list.append(ab)
+
+    for ab in uses:
+        if not isinstance(ab, str) or not ABILITY_RE.match(ab):
+            errs.append(f"{label}: 非法 uses ability {ab!r}")
+        elif ab in PROVIDES_ABILITIES:
+            errs.append(f"{label}: {ab!r} 属于 provides 能力，不能放入 uses")
+        elif ab not in USES_ABILITIES:
+            errs.append(f"{label}: 未知 uses ability {ab!r}")
+        else:
+            uses_list.append(ab)
+
+    if forbid_artifact_reason:
+        if "artifact.type@v1" in provides_list:
+            errs.append(f"{label}: {forbid_artifact_reason} 严禁声明 artifact.type@v1（仅允许 grpc 或 wasm 运行时）")
+        if "host.artifact@v1" in uses_list:
+            errs.append(f"{label}: {forbid_artifact_reason} 严禁声明 host.artifact@v1（仅允许 grpc 或 wasm 运行时）")
+
+    return provides_list, uses_list, errs
+
+
+def normalize_release_base_url(raw_url: str) -> str:
+    """安全剥离 GitHub 仓库/发布页地址尾部的 /releases/download 或 /releases，防止拼接出重复路径段。"""
+    u = str(raw_url or "").strip().rstrip("/")
+    while True:
+        lower = u.lower()
+        if lower.endswith("/releases/download"):
+            u = u[: -len("/releases/download")].rstrip("/")
+        elif lower.endswith("/releases"):
+            u = u[: -len("/releases")].rstrip("/")
+        else:
+            break
+    return u
+
+
+def build_github_release_asset_url(base_url: str, version: str, plugin_id: str, platform: str) -> str:
+    """合成规范化的 GitHub Release 产物下载地址（确保绝不出现 /releases/releases/download/）。"""
+    clean_base = normalize_release_base_url(base_url or "https://github.com/VerdorAI/VerdorPlugins")
+    clean_ver = str(version or "0.1.0").strip().lstrip("v")
+    target = str(platform or "any").strip().replace("/", "-")
+    return f"{clean_base}/releases/download/v{clean_ver}/{plugin_id}-{clean_ver}-{target}.zip"
+
+
+def has_duplicate_releases_segment(url: str) -> bool:
+    """检测 URL 中是否出现非法的 /releases/releases/ 重复路径段。"""
+    return "/releases/releases/" in str(url or "").strip().lower()
+
+
 def is_private_or_loopback_host(url: str) -> bool:
     """拦截远程 MCP / 下载地址中的回环地址、内网 IP 与非 HTTPS 明文地址。"""
     parsed = urlparse(url.strip())
     if parsed.scheme != "https":
         return True
-    host = (parsed.hostname or "").strip().lower()
-    if not host or host in {"localhost", "localhost.localdomain"} or host.endswith(".local"):
+    if parsed.username or parsed.password:
+        return True
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not host or host in {"localhost", "localhost.localdomain"} or host.endswith((".local", ".localhost", ".internal")):
+        return True
+    if "." not in host and ":" not in host:
         return True
     try:
         ip = ipaddress.ip_address(host)
@@ -143,38 +370,57 @@ def validate_skill_markdown(text: str, label: str) -> list[str]:
 
 
 def derive_trust_tier(listing: dict[str, Any], has_scripts: bool = False) -> str:
-    """严格对齐 VerdorDaemon internal/plugin/market/verifier.go 静态推导不可伪造 trustTier (T0–T3)。"""
+    """严格按最高风险等级 T3 > T2 > T1 > T0 静态推导不可伪造 trustTier，杜绝远程 MCP 提前返回导致的风险降级。"""
     kind = str(listing.get("kind") or "").strip().lower()
+    effective_has_scripts = bool(has_scripts or listing.get("hasScripts"))
+
+    mcps = listing.get("mcpServers") if isinstance(listing.get("mcpServers"), list) else []
+    mcp_transports = {
+        str(srv.get("transport") or "").strip().lower()
+        for srv in mcps
+        if isinstance(srv, dict)
+    }
+
+    raw_perms = listing.get("permissions") if isinstance(listing.get("permissions"), list) else []
+    perms = [str(p).strip().lower() for p in raw_perms if isinstance(p, str)]
+
+    artifact_formats: set[str] = set()
+    versions = listing.get("versions") if isinstance(listing.get("versions"), list) else []
+    for ver in versions:
+        if not isinstance(ver, dict):
+            continue
+        for art in ver.get("artifacts") or []:
+            if isinstance(art, dict):
+                fmt = str(art.get("format") or "").strip().lower()
+                if fmt:
+                    artifact_formats.add(fmt)
+
+    # 1. T3（最高风险：本机原生子进程、可执行脚本、stdio MCP 或本地可执行包格式）
     if kind in {"grpc_plugin", "bundle_plugin"}:
         return "T3"
-    if kind == "wasm_plugin":
+    if effective_has_scripts:
+        return "T3"
+    if "stdio" in mcp_transports:
+        return "T3"
+    if any(p.startswith("mcp:stdio:") for p in perms):
+        return "T3"
+    if artifact_formats & {"mcpb", "npm_pkg", "pypi_pkg", "oci_pkg"}:
+        return "T3"
+    is_remote_only_mcp = bool(mcp_transports & {"http", "sse"}) or ("remote_mcp" in artifact_formats)
+    if kind == "mcp_server" and not is_remote_only_mcp:
+        return "T3"
+
+    # 2. T2（沙箱隔离扩展：WASM 或 vpkg_zip 原生插件包）
+    if kind == "wasm_plugin" or "vpkg_zip" in artifact_formats:
         return "T2"
 
-    mcps = listing.get("mcpServers") or []
-    if isinstance(mcps, list) and mcps:
-        for srv in mcps:
-            if isinstance(srv, dict) and str(srv.get("transport") or "").strip().lower() == "stdio":
-                return "T3"
+    # 3. T1（远程 HTTP/SSE MCP，或声明了 network:* / mcp:remote:* 权限的 skill）
+    if is_remote_only_mcp:
+        return "T1"
+    if any(p.startswith("network:") or p.startswith("mcp:remote:") for p in perms):
         return "T1"
 
-    versions = listing.get("versions") or []
-    if isinstance(versions, list):
-        for ver in versions:
-            if not isinstance(ver, dict):
-                continue
-            for art in ver.get("artifacts") or []:
-                if not isinstance(art, dict):
-                    continue
-                fmt = str(art.get("format") or "").strip().lower()
-                if fmt in {"mcpb", "npm_pkg", "pypi_pkg", "oci_pkg"}:
-                    return "T3"
-                if fmt == "remote_mcp":
-                    return "T1"
-
-    if kind == "mcp_server":
-        return "T3"
-    if has_scripts:
-        return "T3"
+    # 4. T0（纯静态声明式文档）
     return "T0"
 
 
@@ -189,6 +435,17 @@ def check_dir_no_symlinks(target_dir: Path, root: Path = ROOT) -> list[str]:
     return errs
 
 
+def _has_symlink_along_relative(base_dir: Path, rel_path: str) -> bool:
+    if base_dir.is_symlink():
+        return True
+    cur = base_dir
+    for part in Path(rel_path).parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return True
+    return False
+
+
 def validate_curated_entry(
     entry_dir: Path,
     expected_section: str,
@@ -199,6 +456,7 @@ def validate_curated_entry(
     """校验 registry/{plugins,mcps,skills}/<namespace>/<slug>/ 单个双区精选条目。"""
     errs: list[str] = []
     rel = entry_dir.relative_to(root)
+    label = f"{rel}/listing.json"
     errs.extend(check_dir_no_symlinks(entry_dir, root=root))
 
     listing_path = entry_dir / "listing.json"
@@ -211,15 +469,15 @@ def validate_curated_entry(
         return None, errs
 
     listing_raw_text = listing_path.read_text(encoding="utf-8")
-    errs.extend(scan_secrets(listing_raw_text, f"{rel}/listing.json"))
+    errs.extend(scan_secrets(listing_raw_text, label))
     try:
         listing = json.loads(listing_raw_text)
     except json.JSONDecodeError as exc:
-        errs.append(f"{rel}/listing.json: JSON 解析失败: {exc}")
+        errs.append(f"{label}: JSON 解析失败: {exc}")
         return None, errs
 
     if not isinstance(listing, dict):
-        errs.append(f"{rel}/listing.json: 顶层必须是 JSON 对象")
+        errs.append(f"{label}: 顶层必须是 JSON 对象")
         return None, errs
 
     overview_text = overview_path.read_text(encoding="utf-8")
@@ -228,47 +486,57 @@ def validate_curated_entry(
     expected_id = f"{entry_dir.parent.name}/{entry_dir.name}"
     lid = listing.get("id", "")
     if not isinstance(lid, str) or not MARKET_LISTING_ID_RE.match(lid):
-        errs.append(f"{rel}/listing.json: id {lid!r} 必须匹配 <namespace>/<slug>")
+        errs.append(f"{label}: id {lid!r} 必须匹配 <namespace>/<slug>")
     elif lid != expected_id:
-        errs.append(f"{rel}/listing.json: id {lid!r} 与目录路径 {expected_id!r} 不一致")
+        errs.append(f"{label}: id {lid!r} 与目录路径 {expected_id!r} 不一致")
 
     if listing.get("schemaVersion") != 1:
-        errs.append(f"{rel}/listing.json: schemaVersion 必须为 1")
+        errs.append(f"{label}: schemaVersion 必须为 1")
 
     section = listing.get("section")
     if section != expected_section:
-        errs.append(f"{rel}/listing.json: section 应为 {expected_section!r}，实际为 {section!r}")
+        errs.append(f"{label}: section 应为 {expected_section!r}，实际为 {section!r}")
 
     kind = listing.get("kind")
     if kind not in VALID_KINDS:
-        errs.append(f"{rel}/listing.json: 非法 kind={kind!r}")
+        errs.append(f"{label}: 非法 kind={kind!r}")
     elif expected_kind_group == "skills" and kind != "skill":
-        errs.append(f"{rel}/listing.json: registry/skills/ 下条目 kind 必须为 'skill'")
+        errs.append(f"{label}: registry/skills/ 下条目 kind 必须为 'skill'")
     elif expected_kind_group == "mcps" and kind != "mcp_server":
-        errs.append(f"{rel}/listing.json: registry/mcps/ 下条目 kind 必须为 'mcp_server'")
+        errs.append(f"{label}: registry/mcps/ 下条目 kind 必须为 'mcp_server'")
     elif expected_kind_group == "plugins" and kind not in {"wasm_plugin", "grpc_plugin", "bundle_plugin"}:
-        errs.append(f"{rel}/listing.json: registry/plugins/ 下条目 kind 必须为插件形态")
+        errs.append(f"{label}: registry/plugins/ 下条目 kind 必须为插件形态")
 
     for req_str in ("displayName", "summary", "license", "repository"):
         val = listing.get(req_str)
         if not isinstance(val, str) or not val.strip():
-            errs.append(f"{rel}/listing.json: 缺少必填字符串字段 {req_str!r}")
+            errs.append(f"{label}: 缺少必填字符串字段 {req_str!r}")
 
     repo = listing.get("repository", "")
     if isinstance(repo, str) and repo and not repo.startswith("https://"):
-        errs.append(f"{rel}/listing.json: repository 必须为 https:// 地址")
+        errs.append(f"{label}: repository 必须为 https:// 地址")
 
     badge = listing.get("verificationBadge")
     if badge not in VALID_BADGES:
-        errs.append(f"{rel}/listing.json: 非法 verificationBadge={badge!r}")
+        errs.append(f"{label}: 非法 verificationBadge={badge!r}")
 
     cats = listing.get("categories")
     if not isinstance(cats, list) or not cats:
-        errs.append(f"{rel}/listing.json: categories 必须为非空数组")
+        errs.append(f"{label}: categories 必须为非空数组")
     else:
         for c in cats:
             if c not in valid_categories:
-                errs.append(f"{rel}/listing.json: 未知分类 {c!r}")
+                errs.append(f"{label}: 未知分类 {c!r}")
+
+    forbid_artifact_reason = f"kind={kind!r}" if kind in {"mcp_server", "skill"} else None
+    _, _, ab_errs = validate_abilities_dict(
+        listing.get("abilities"),
+        label,
+        required=False,
+        forbid_artifact_reason=forbid_artifact_reason,
+    )
+    errs.extend(ab_errs)
+    errs.extend(validate_permission_list(listing.get("permissions"), label))
 
     has_scripts = False
     if kind == "skill":
@@ -287,70 +555,90 @@ def validate_curated_entry(
         if total_bytes > MAX_SKILL_BUNDLE_BYTES:
             errs.append(f"{rel}: 技能目录总大小 {total_bytes} B 超出 5 MiB 上限")
 
-    for srv in listing.get("mcpServers") or []:
+    for idx, srv in enumerate(listing.get("mcpServers") or []):
         if not isinstance(srv, dict):
-            errs.append(f"{rel}/listing.json: mcpServers 元素必须为对象")
+            errs.append(f"{label}: mcpServers[{idx}] 元素必须为对象")
             continue
+        srv_id = srv.get("id")
+        if srv_id is not None:
+            if not isinstance(srv_id, str) or "__" in srv_id or not MCP_ID_RE.match(srv_id):
+                errs.append(f"{label}: mcpServers[{idx}].id {srv_id!r} 非法（禁止为空或包含 '__'）")
+        cwd = srv.get("cwd")
+        if cwd is not None:
+            if not isinstance(cwd, str) or "\x00" in cwd or "\\" in cwd:
+                errs.append(f"{label}: mcpServers[{idx}].cwd {cwd!r} 非法")
+            elif cwd.strip() and not os.path.isabs(cwd.strip()):
+                if ".." in Path(cwd.strip()).parts:
+                    errs.append(f"{label}: mcpServers[{idx}].cwd {cwd!r} 禁止使用 '..' 逃逸")
+                elif _has_symlink_along_relative(entry_dir, cwd.strip()):
+                    errs.append(f"{label}: mcpServers[{idx}].cwd {cwd!r} 禁止包含符号链接")
         transport = str(srv.get("transport") or "").strip().lower()
         if transport in {"http", "sse"}:
             url = str(srv.get("url") or "").strip()
             if not url or is_private_or_loopback_host(url):
-                errs.append(f"{rel}/listing.json: 远程 MCP 地址 {url!r} 必须为公网 HTTPS（禁止回环或内网地址）")
+                errs.append(f"{label}: 远程 MCP 地址 {url!r} 必须为公网 HTTPS（禁止回环或内网地址）")
         elif transport == "stdio":
             if not str(srv.get("command") or "").strip():
-                errs.append(f"{rel}/listing.json: stdio MCP 必须声明 command")
+                errs.append(f"{label}: stdio MCP 必须声明 command")
         else:
-            errs.append(f"{rel}/listing.json: 不支持的 MCP transport={transport!r}")
+            errs.append(f"{label}: 不支持的 MCP transport={transport!r}")
 
     for env_req in listing.get("envRequirements") or []:
         if not isinstance(env_req, dict) or not ENV_NAME_RE.match(str(env_req.get("name") or "")):
-            errs.append(f"{rel}/listing.json: 非法 envRequirements.name={env_req!r}")
+            errs.append(f"{label}: 非法 envRequirements.name={env_req!r}")
 
     versions = listing.get("versions")
     if not isinstance(versions, list) or not versions:
-        errs.append(f"{rel}/listing.json: versions 必须为非空数组")
+        errs.append(f"{label}: versions 必须为非空数组")
         return None, errs
 
     latest_version = ""
     updated_at = ""
     for ver in versions:
         if not isinstance(ver, dict):
-            errs.append(f"{rel}/listing.json: versions 元素必须为对象")
+            errs.append(f"{label}: versions 元素必须为对象")
             continue
         vnum = str(ver.get("version") or "")
         if not SEMVER_RE.match(vnum):
-            errs.append(f"{rel}/listing.json: 非法 version={vnum!r}")
+            errs.append(f"{label}: 非法 version={vnum!r}")
         vstatus = str(ver.get("status") or "live")
         if vstatus not in VALID_STATUSES:
-            errs.append(f"{rel}/listing.json: 非法 version.status={vstatus!r}")
+            errs.append(f"{label}: 非法 version.status={vstatus!r}")
         if not latest_version and vstatus == "live":
             latest_version = vnum
             updated_at = str(ver.get("publishedAt") or "")
         arts = ver.get("artifacts")
         if not isinstance(arts, list) or not arts:
-            errs.append(f"{rel}/listing.json: 版本 {vnum} 缺少 artifacts")
+            errs.append(f"{label}: 版本 {vnum} 缺少 artifacts")
             continue
         for art in arts:
             if not isinstance(art, dict):
-                errs.append(f"{rel}/listing.json: artifact 必须为对象")
+                errs.append(f"{label}: artifact 必须为对象")
                 continue
             target = str(art.get("target") or "")
             fmt = str(art.get("format") or "")
             if target not in VALID_TARGETS:
-                errs.append(f"{rel}/listing.json: 非法 artifact.target={target!r}")
+                errs.append(f"{label}: 非法 artifact.target={target!r}")
             if fmt not in VALID_FORMATS:
-                errs.append(f"{rel}/listing.json: 非法 artifact.format={fmt!r}")
+                errs.append(f"{label}: 非法 artifact.format={fmt!r}")
             sha = art.get("sha256")
             if sha is not None and (not isinstance(sha, str) or not SHA256_RE.match(sha)):
-                errs.append(f"{rel}/listing.json: 非法 artifact.sha256={sha!r}（须为 64 位小写 hex）")
+                errs.append(f"{label}: 非法 artifact.sha256={sha!r}（须为 64 位小写 hex）")
+
+            for url_key in ("url", "mirrorUrl"):
+                raw_u = art.get(url_key)
+                if raw_u is not None:
+                    if not isinstance(raw_u, str) or has_duplicate_releases_segment(raw_u):
+                        errs.append(f"{label}: 产物 {url_key} {raw_u!r} 包含非法重复路径段 '/releases/releases/'")
+
             if fmt == "remote_mcp":
                 art_url = str(art.get("url") or "").strip()
                 if not art_url or is_private_or_loopback_host(art_url):
-                    errs.append(f"{rel}/listing.json: remote_mcp 产物 URL {art_url!r} 必须为公网 HTTPS")
+                    errs.append(f"{label}: remote_mcp 产物 URL {art_url!r} 必须为公网 HTTPS（禁止回环或内网地址）")
             elif fmt in {"vpkg_zip", "mcpb", "skill_zip"}:
                 art_url = str(art.get("url") or "").strip()
-                if not art_url.startswith("https://"):
-                    errs.append(f"{rel}/listing.json: {fmt} 产物必须声明 https:// url")
+                if not art_url.startswith("https://") or is_private_or_loopback_host(art_url):
+                    errs.append(f"{label}: {fmt} 产物必须声明公网 https:// url（禁止回环或内网地址）")
 
     if not latest_version and versions and isinstance(versions[0], dict):
         latest_version = str(versions[0].get("version") or "0.1.0")
@@ -387,7 +675,14 @@ def validate_curated_entry(
 
 
 def convert_legacy_plugin_to_market_item(entry: dict[str, Any], root: Path = ROOT) -> dict[str, Any] | None:
-    """将现有 official/ 与 community/ 中的可安装插件自动投影为 verdor-market.v1 ListingWire。"""
+    """将现有 official/ 与 community/ 中的可安装插件投影为 verdor-market.v1 ListingWire。
+
+    安全红线（BUG 0183）：
+    1. 严禁拿 manifest.json 的 manifestSha256 冒充 .zip 安装包 sha256；
+    2. 合成或归一化 GitHub Release URL 时必须剥离尾部 /releases（及 /releases/download），杜绝 /releases/releases/download/；
+    3. 当 legacy 条目尚未提供具备真实独立 sha256 的 source.artifacts 时，不得生成假哈希的 live 产物，
+       投影状态统一设为 'unlisted' 且 artifacts 置空，防止线上 GET /api/v1/catalog 暴露 404 死链。
+    """
     if not entry.get("installable", True) or entry.get("channel") == "builtin":
         return None
 
@@ -422,33 +717,60 @@ def convert_legacy_plugin_to_market_item(entry: dict[str, Any], root: Path = ROO
         overview_md = (entry_path / "README.md").read_text(encoding="utf-8").strip()
 
     version = str(entry.get("version") or "0.1.0")
+    manifest_sha = str(entry.get("manifestSha256") or "").strip().lower()
     source_meta = entry.get("source") if isinstance(entry.get("source"), dict) else {}
+    base_url = str(source_meta.get("releaseUrl") or entry.get("repository") or "https://github.com/VerdorAI/VerdorPlugins")
     artifacts_map = source_meta.get("artifacts") if isinstance(source_meta.get("artifacts"), dict) else {}
-    wire_artifacts: list[dict[str, Any]] = []
-    for plat, art_info in sorted(artifacts_map.items()):
-        if isinstance(art_info, dict) and art_info.get("url"):
-            wire_artifacts.append(
-                {
-                    "target": str(plat).replace("/", "-"),
-                    "format": "vpkg_zip",
-                    "url": str(art_info["url"]),
-                    "sha256": str(art_info.get("sha256") or ""),
-                }
-            )
-    if not wire_artifacts:
-        platforms = entry.get("platforms") or ["any"]
-        base_url = str(source_meta.get("releaseUrl") or entry.get("repository") or "https://github.com/VerdorAI/VerdorPlugins")
-        for plat in platforms:
-            wire_artifacts.append(
-                {
-                    "target": str(plat).replace("/", "-"),
-                    "format": "vpkg_zip",
-                    "url": f"{base_url.rstrip('/')}/releases/download/v{version}/{pid}-{version}-{str(plat).replace('/', '-')}.zip",
-                    "sha256": str(entry.get("manifestSha256") or ""),
-                }
-            )
 
-    listing_stub = {"kind": kind, "versions": [{"artifacts": wire_artifacts}]}
+    wire_artifacts: list[dict[str, Any]] = []
+    seen_native_shas: set[str] = set()
+    artifacts_valid = bool(artifacts_map)
+    for plat, art_info in sorted(artifacts_map.items()):
+        if not isinstance(art_info, dict):
+            artifacts_valid = False
+            break
+        art_sha = str(art_info.get("sha256") or "").strip().lower()
+        if not SHA256_RE.match(art_sha) or (manifest_sha and art_sha == manifest_sha):
+            artifacts_valid = False
+            break
+        raw_url = str(art_info.get("url") or "").strip()
+        if not raw_url:
+            raw_url = build_github_release_asset_url(base_url, version, pid, str(plat))
+        if (
+            not raw_url.startswith("https://")
+            or has_duplicate_releases_segment(raw_url)
+            or is_private_or_loopback_host(raw_url)
+        ):
+            artifacts_valid = False
+            break
+        target = str(plat).replace("/", "-")
+        if target not in VALID_TARGETS:
+            artifacts_valid = False
+            break
+        if target != "any":
+            if art_sha in seen_native_shas:
+                artifacts_valid = False
+                break
+            seen_native_shas.add(art_sha)
+        wire_artifacts.append(
+            {
+                "target": target,
+                "format": "vpkg_zip",
+                "url": raw_url,
+                "sha256": art_sha,
+            }
+        )
+
+    if not artifacts_valid:
+        wire_artifacts = []
+
+    item_status = "live" if wire_artifacts else "unlisted"
+    permissions = list(entry.get("permissions") or [])
+    listing_stub = {
+        "kind": kind,
+        "permissions": permissions,
+        "versions": [{"artifacts": wire_artifacts}],
+    }
     return {
         "schemaVersion": 1,
         "id": listing_id,
@@ -467,18 +789,18 @@ def convert_legacy_plugin_to_market_item(entry: dict[str, Any], root: Path = ROO
         "verificationBadge": badge,
         "latestVersion": version,
         "updatedAt": "2026-12-12T00:00:00Z",
-        "status": "live",
+        "status": item_status,
         "hasScripts": False,
         "compat": {"minDaemonVersion": "0.1.0", "minPluginProtocol": 1},
         "abilities": entry.get("abilities") or {"provides": [], "uses": []},
-        "permissions": list(entry.get("permissions") or []),
+        "permissions": permissions,
         "mcpServers": [],
         "envRequirements": [],
         "versions": [
             {
                 "version": version,
                 "publishedAt": "2026-12-12T00:00:00Z",
-                "status": "live",
+                "status": item_status,
                 "minDaemonVersion": "0.1.0",
                 "minPluginProtocol": 1,
                 "artifacts": wire_artifacts,

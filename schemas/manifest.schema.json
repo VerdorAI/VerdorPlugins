@@ -83,6 +83,20 @@
         }
       }
     },
+    "builtin": {
+      "type": "object",
+      "description": "Official built-in plugin release stage and default activation state (reserved for runtime.kind=\"builtin\", design/0088).",
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "type": "string",
+          "enum": ["stable", "beta"]
+        },
+        "defaultEnabled": {
+          "type": "boolean"
+        }
+      }
+    },
     "skillDirs": {
       "type": "array",
       "items": {

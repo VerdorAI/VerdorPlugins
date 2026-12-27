@@ -56,6 +56,7 @@ ALLOWED_MANIFEST_KEYS = {
     "icon",
     "i18n",
     "runtime",
+    "builtin",
     "skillDirs",
     "mcpServers",
     "abilities",
@@ -350,6 +351,23 @@ def validate_manifest(
         min_proto = runtime.get("minHostProtocol", 1)
         if isinstance(min_proto, bool) or not isinstance(min_proto, int) or min_proto < 1 or min_proto > HOST_PROTOCOL_VERSION:
             errs.append(f"{mlabel}: runtime.minHostProtocol={min_proto!r} 超出当前支持版本 {HOST_PROTOCOL_VERSION}")
+
+    builtin_cfg = manifest.get("builtin")
+    if builtin_cfg is not None:
+        if not allow_reserved or runtime_kind != "builtin":
+            errs.append(f"{mlabel}: builtin 字段仅允许官方内置插件（runtime.kind='builtin'）声明")
+        elif not isinstance(builtin_cfg, dict):
+            errs.append(f"{mlabel}: builtin 必须为对象")
+        else:
+            extra_builtin_keys = sorted(set(builtin_cfg.keys()) - {"stage", "defaultEnabled"})
+            if extra_builtin_keys:
+                errs.append(f"{mlabel}: builtin 包含未允许字段 {extra_builtin_keys!r}")
+            stage_val = builtin_cfg.get("stage")
+            if stage_val is not None and (not isinstance(stage_val, str) or stage_val not in ("stable", "beta")):
+                errs.append(f"{mlabel}: builtin.stage {stage_val!r} 必须为 'stable' 或 'beta'")
+            default_enabled_val = builtin_cfg.get("defaultEnabled")
+            if default_enabled_val is not None and not isinstance(default_enabled_val, bool):
+                errs.append(f"{mlabel}: builtin.defaultEnabled 必须为布尔值")
 
     skill_dirs = manifest.get("skillDirs")
     if skill_dirs is not None:

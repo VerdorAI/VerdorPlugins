@@ -85,6 +85,37 @@ class OpenRSideV2SchemaAlignmentTest(unittest.TestCase):
             errs = reg.validate_manifest(vdir, manifest, allow_reserved=True, check_local_ui=False)
             self.assertEqual(errs, [])
 
+    def test_builtin_block_forbidden_for_non_builtin_manifests(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pdir = Path(td) / "demo-ext"
+            pdir.mkdir()
+            manifest = {
+                "schemaVersion": 1,
+                "id": "demo-ext",
+                "displayName": "Demo Ext",
+                "version": "1.0.0",
+                "runtime": {"kind": "assets"},
+                "builtin": {"stage": "beta", "defaultEnabled": True},
+                "abilities": {"provides": ["ai.tools@v1"], "uses": []},
+            }
+            errs = reg.validate_manifest(pdir, manifest, allow_reserved=False, check_local_ui=False)
+            self.assertTrue(any("builtin" in e for e in errs), errs)
+
+            bad_stage = {
+                "schemaVersion": 1,
+                "id": "verdor-demo",
+                "displayName": "Verdor Demo",
+                "version": "1.0.0",
+                "runtime": {"kind": "builtin"},
+                "builtin": {"stage": "alpha", "defaultEnabled": "yes"},
+                "abilities": {"provides": ["ai.tools@v1"], "uses": []},
+            }
+            bdir = Path(td) / "verdor-demo"
+            bdir.mkdir()
+            errs2 = reg.validate_manifest(bdir, bad_stage, allow_reserved=True, check_local_ui=False)
+            self.assertTrue(any("builtin.stage" in e for e in errs2), errs2)
+            self.assertTrue(any("builtin.defaultEnabled" in e for e in errs2), errs2)
+
 
 if __name__ == "__main__":
     unittest.main()

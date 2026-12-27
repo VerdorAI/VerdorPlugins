@@ -183,7 +183,8 @@
               "command.slash@v1",
               "context.mention@v1",
               "git.commit_message@v1",
-              "artifact.type@v1"
+              "artifact.type@v1",
+              "ui.window@v1"
             ]
           },
           "uniqueItems": true
@@ -207,7 +208,8 @@
               "host.catalog@v1",
               "host.events@v1",
               "host.artifact@v1",
-              "host.auth@v1"
+              "host.auth@v1",
+              "host.window@v1"
             ]
           },
           "uniqueItems": true
@@ -274,7 +276,10 @@
               "events:approval",
               "artifact:read",
               "artifact:write",
-              "artifact:comment"
+              "artifact:comment",
+              "window:manage",
+              "window:pointer_vector",
+              "window:wasm_eval"
             ]
           },
           {
@@ -361,6 +366,80 @@
         },
         "mobileFallback": { "type": "string" },
         "tuiFallback": { "type": "string" }
+      }
+    },
+    "windows": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["windowKey", "preset"],
+        "additionalProperties": false,
+        "properties": {
+          "windowKey": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,47}$" },
+          "preset": { "type": "string", "enum": ["panel", "overlay"] },
+          "title": { "type": "string" },
+          "icon": { "type": "string" },
+          "autoOpenOnEnable": { "type": "boolean" },
+          "allowPopOutFromTab": { "type": "boolean" },
+          "uiMode": { "type": "string", "enum": ["declarative", "html"] },
+          "entry": { "type": "string" },
+          "viewId": { "type": "string" },
+          "staticViewPath": { "type": "string" },
+          "chromeMode": { "type": "string", "enum": ["standard", "frameless"] },
+          "defaultWidth": { "type": "integer", "minimum": 48, "maximum": 3840 },
+          "defaultHeight": { "type": "integer", "minimum": 48, "maximum": 2160 },
+          "minWidth": { "type": "integer", "minimum": 48, "maximum": 3840 },
+          "minHeight": { "type": "integer", "minimum": 48, "maximum": 2160 },
+          "maxWidth": { "type": "integer", "minimum": 0, "maximum": 3840 },
+          "maxHeight": { "type": "integer", "minimum": 0, "maximum": 2160 },
+          "resizable": { "type": "boolean" },
+          "alwaysOnTop": { "type": "boolean" },
+          "transparent": { "type": "boolean" },
+          "clickThrough": { "type": "string", "enum": ["none", "regions", "dynamic_hit_test"] },
+          "snapToEdge": { "type": "boolean" },
+          "showOnAllWorkspaces": { "type": "boolean" },
+          "popover": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" },
+              "viewId": { "type": "string" },
+              "maxWidth": { "type": "integer", "minimum": 160, "maximum": 320 },
+              "maxHeight": { "type": "integer", "minimum": 80, "maximum": 240 }
+            }
+          },
+          "mobile": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mode": { "type": "string", "enum": ["declarative", "in_workbench", "badge", "hidden"] },
+              "viewId": { "type": "string" },
+              "staticViewPath": { "type": "string" },
+              "liveCapsuleSync": { "type": "boolean" }
+            }
+          },
+          "web": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mode": { "type": "string", "enum": ["declarative", "in_workbench", "badge", "hidden"] },
+              "viewId": { "type": "string" },
+              "staticViewPath": { "type": "string" },
+              "liveCapsuleSync": { "type": "boolean" }
+            }
+          },
+          "tui": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mode": { "type": "string", "enum": ["declarative", "in_workbench", "badge", "hidden"] },
+              "viewId": { "type": "string" },
+              "staticViewPath": { "type": "string" },
+              "liveCapsuleSync": { "type": "boolean" }
+            }
+          }
+        }
       }
     },
     "tools": {

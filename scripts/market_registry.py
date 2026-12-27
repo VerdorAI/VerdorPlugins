@@ -36,6 +36,7 @@ PROVIDES_ABILITIES = {
     "context.mention@v1",
     "git.commit_message@v1",
     "artifact.type@v1",
+    "ui.window@v1",
 }
 
 USES_ABILITIES = {
@@ -54,12 +55,16 @@ USES_ABILITIES = {
     "host.events@v1",
     "host.artifact@v1",
     "host.auth@v1",
+    "host.window@v1",
 }
 
 ALLOWED_ARTIFACT_PERMISSIONS = {
     "artifact:read",
     "artifact:write",
     "artifact:comment",
+    "window:manage",
+    "window:pointer_vector",
+    "window:wasm_eval",
 }
 
 FIXED_PERMISSIONS = {
@@ -118,6 +123,9 @@ FIXED_PERMISSIONS = {
     "artifact:read",
     "artifact:write",
     "artifact:comment",
+    "window:manage",
+    "window:pointer_vector",
+    "window:wasm_eval",
 }
 
 NETWORK_PERM_RE = re.compile(r"^network:[a-zA-Z0-9.-]+(:[0-9]+)?$")

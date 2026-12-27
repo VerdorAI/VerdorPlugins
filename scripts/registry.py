@@ -41,6 +41,7 @@ TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 SETTING_KEY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 LOCALE_TAG_RE = re.compile(r"^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}$")
 ARTIFACT_TYPE_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,47}$")
+WINDOW_KEY_RE = re.compile(r"^[a-z][a-z0-9_-]{0,47}$")
 SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$")
 RESERVED_PREFIXES = ("verdor-", "core-", "builtin-", "system-")
 BUILTIN_ARTIFACT_TYPES = {"document", "web"}
@@ -63,6 +64,7 @@ ALLOWED_MANIFEST_KEYS = {
     "permissions",
     "links",
     "rightSide",
+    "windows",
     "tools",
     "slashCommands",
     "settings",
@@ -109,6 +111,38 @@ SETTING_ITEM_ALLOWED_KEYS = {
     "options",
 }
 SLASH_COMMAND_ALLOWED_KEYS = {"name", "description", "argumentHint"}
+WINDOW_BLUEPRINT_ALLOWED_KEYS = {
+    "windowKey",
+    "preset",
+    "title",
+    "icon",
+    "autoOpenOnEnable",
+    "allowPopOutFromTab",
+    "uiMode",
+    "entry",
+    "viewId",
+    "staticViewPath",
+    "chromeMode",
+    "defaultWidth",
+    "defaultHeight",
+    "minWidth",
+    "minHeight",
+    "maxWidth",
+    "maxHeight",
+    "resizable",
+    "alwaysOnTop",
+    "transparent",
+    "clickThrough",
+    "snapToEdge",
+    "showOnAllWorkspaces",
+    "popover",
+    "mobile",
+    "web",
+    "tui",
+}
+WINDOW_POPOVER_ALLOWED_KEYS = {"enabled", "viewId", "maxWidth", "maxHeight"}
+WINDOW_PLATFORM_ALLOWED_KEYS = {"mode", "viewId", "staticViewPath", "liveCapsuleSync"}
+MAX_WINDOW_BLUEPRINTS = 8
 
 VALID_PLATFORMS = {
     "any",
@@ -470,13 +504,18 @@ def validate_manifest(
                         errs.append(f"{mlabel}: mcpServers[{idx}].{to_key} 必须为正整数")
 
     forbid_reason = f"runtime.kind={runtime_kind!r}" if runtime_kind in ("mcp", "assets") else None
-    provides_list, _, ab_errs = validate_abilities_dict(
+    provides_list, uses_list, ab_errs = validate_abilities_dict(
         manifest.get("abilities"),
         mlabel,
         required=True,
         forbid_artifact_reason=forbid_reason,
     )
     errs.extend(ab_errs)
+
+    if runtime_kind == "mcp" and "ui.window@v1" in provides_list:
+        errs.append(f"{mlabel}: runtime.kind='mcp' 严禁声明 ui.window@v1")
+    if runtime_kind in ("mcp", "assets") and "host.window@v1" in uses_list:
+        errs.append(f"{mlabel}: runtime.kind={runtime_kind!r} 严禁声明 host.window@v1")
 
     artifact_types = manifest.get("artifactTypes")
     if "artifact.type@v1" in provides_list:
@@ -728,6 +767,101 @@ def validate_manifest(
                         errs.append(
                             f"{mlabel}: rightSide.sheet.defaultWidthRatio={ratio!r} 必须位于 [{MIN_SHEET_RATIO}, {MAX_SHEET_RATIO}]"
                         )
+
+    windows = manifest.get("windows")
+    if "ui.window@v1" in provides_list:
+        if not isinstance(windows, list) or len(windows) == 0:
+            errs.append(f"{mlabel}: 声明 ui.window@v1 时必须包含至少一个合法的 windows 蓝图项")
+    if windows is not None:
+        if not isinstance(windows, list):
+            errs.append(f"{mlabel}: windows 必须为数组")
+        elif len(windows) > MAX_WINDOW_BLUEPRINTS:
+            errs.append(f"{mlabel}: windows 数量 {len(windows)} 超过上限 {MAX_WINDOW_BLUEPRINTS}")
+        else:
+            seen_wkeys: set[str] = set()
+            auto_open_count = 0
+            for widx, win in enumerate(windows):
+                if not isinstance(win, dict):
+                    errs.append(f"{mlabel}: windows[{widx}] 必须为对象")
+                    continue
+                extra_wkeys = sorted(set(win.keys()) - WINDOW_BLUEPRINT_ALLOWED_KEYS)
+                if extra_wkeys:
+                    errs.append(f"{mlabel}: windows[{widx}] 包含未允许字段 {extra_wkeys!r}")
+                wkey = win.get("windowKey")
+                if not isinstance(wkey, str) or not WINDOW_KEY_RE.match(wkey):
+                    errs.append(f"{mlabel}: windows[{widx}].windowKey {wkey!r} 必须匹配 {WINDOW_KEY_RE.pattern}")
+                elif wkey in seen_wkeys:
+                    errs.append(f"{mlabel}: windows 存在重复的 windowKey {wkey!r}")
+                else:
+                    seen_wkeys.add(wkey)
+                preset = win.get("preset")
+                if preset not in ("panel", "overlay"):
+                    errs.append(f"{mlabel}: windows[{widx}].preset={preset!r} 仅允许 panel 或 overlay")
+                if win.get("autoOpenOnEnable") is True:
+                    auto_open_count += 1
+                wmode = win.get("uiMode") or "declarative"
+                if wmode not in ("declarative", "html"):
+                    errs.append(f"{mlabel}: windows[{widx}].uiMode={wmode!r} 仅允许 declarative 或 html")
+                if wmode == "html" and "ui.iframe@v1" not in provides_list:
+                    errs.append(f"{mlabel}: windows[{widx}] 声明 uiMode='html' 时必须同时提供 ui.iframe@v1")
+                if wmode == "declarative" and runtime_kind != "assets" and "ui.sdui@v1" not in provides_list:
+                    errs.append(f"{mlabel}: windows[{widx}] 声明 uiMode='declarative' 时必须同时提供 ui.sdui@v1")
+                if preset == "overlay":
+                    for dim_key in ("defaultWidth", "defaultHeight", "minWidth", "minHeight", "maxWidth", "maxHeight"):
+                        dval = win.get(dim_key)
+                        if dval is not None:
+                            if isinstance(dval, bool) or not isinstance(dval, int):
+                                errs.append(f"{mlabel}: windows[{widx}].{dim_key} 必须为整数")
+                            elif dval > 420 or (dval != 0 and dval < 48):
+                                errs.append(f"{mlabel}: windows[{widx}] (overlay).{dim_key}={dval} 必须位于 [48, 420]")
+                elif preset == "panel":
+                    for dim_key, floor_px in (("minWidth", 280), ("minHeight", 240)):
+                        dval = win.get(dim_key)
+                        if dval is not None and (isinstance(dval, bool) or not isinstance(dval, int) or dval < floor_px):
+                            errs.append(f"{mlabel}: windows[{widx}] (panel).{dim_key}={dval!r} 不得小于 {floor_px}")
+                cmode = win.get("chromeMode")
+                if cmode is not None and cmode not in ("standard", "frameless"):
+                    errs.append(f"{mlabel}: windows[{widx}].chromeMode={cmode!r} 仅允许 standard 或 frameless")
+                ct = win.get("clickThrough")
+                if ct is not None and ct not in ("none", "regions", "dynamic_hit_test"):
+                    errs.append(f"{mlabel}: windows[{widx}].clickThrough={ct!r} 非法")
+                for rel_key in ("entry", "staticViewPath"):
+                    rval = win.get(rel_key)
+                    if rval is not None:
+                        if not isinstance(rval, str) or not is_safe_relative(rval):
+                            errs.append(f"{mlabel}: windows[{widx}].{rel_key} 必须为安全相对路径")
+                        elif check_local_ui:
+                            errs.extend(
+                                _validate_plugin_relative_target(
+                                    plugin_dir,
+                                    f"ui/{rval.lstrip('./')}" if not rval.lstrip("./").startswith("ui/") else rval,
+                                    f"{mlabel}: windows[{widx}].{rel_key}",
+                                    expect_kind="file",
+                                    require_exists=True,
+                                )
+                            )
+                pop = win.get("popover")
+                if pop is not None:
+                    if not isinstance(pop, dict):
+                        errs.append(f"{mlabel}: windows[{widx}].popover 必须为对象")
+                    else:
+                        extra_pk = sorted(set(pop.keys()) - WINDOW_POPOVER_ALLOWED_KEYS)
+                        if extra_pk:
+                            errs.append(f"{mlabel}: windows[{widx}].popover 包含未允许字段 {extra_pk!r}")
+                for plat in ("mobile", "web", "tui"):
+                    pcfg = win.get(plat)
+                    if pcfg is not None:
+                        if not isinstance(pcfg, dict):
+                            errs.append(f"{mlabel}: windows[{widx}].{plat} 必须为对象")
+                        else:
+                            extra_pl = sorted(set(pcfg.keys()) - WINDOW_PLATFORM_ALLOWED_KEYS)
+                            if extra_pl:
+                                errs.append(f"{mlabel}: windows[{widx}].{plat} 包含未允许字段 {extra_pl!r}")
+                            pmode = pcfg.get("mode")
+                            if pmode is not None and pmode not in ("declarative", "in_workbench", "badge", "hidden"):
+                                errs.append(f"{mlabel}: windows[{widx}].{plat}.mode={pmode!r} 非法")
+            if auto_open_count > 1:
+                errs.append(f"{mlabel}: 单插件 windows[] 至多允许 1 个 autoOpenOnEnable=true")
 
     tools = manifest.get("tools", [])
     if tools is not None:

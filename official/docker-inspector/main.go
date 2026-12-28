@@ -15,12 +15,16 @@ import (
 	"github.com/VerdorAI/VerdorDaemon/pkg/pluginsdk"
 )
 
+// ==============================
+// 私有数据结构与校验辅助
+// ==============================
+
 type containerSummary struct {
-	ID     string `json:"ID"`
-	Names  string `json:"Names"`
-	Image  string `json:"Image"`
-	Status string `json:"Status"`
-	State  string `json:"State"`
+	ID     string `json:"ID"`     // 容器短 ID
+	Names  string `json:"Names"`  // 容器名称
+	Image  string `json:"Image"`  // 容器镜像名与标签
+	Status string `json:"Status"` // 人类可读运行状态描述（如 Up 2 hours）
+	State  string `json:"State"`  // 规范化状态（running / exited 等）
 }
 
 var containerNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
@@ -33,8 +37,9 @@ func validateContainerName(name string) bool {
 	return containerNameRe.MatchString(name)
 }
 
+// dockerInspector 实现 Docker 容器巡检插件的全套 Ability Provider 接口（依据 spec/0005 与 design/0014）。
 type dockerInspector struct {
-	runRestart func(ctx context.Context, args ...string) ([]byte, error)
+	runRestart func(ctx context.Context, args ...string) ([]byte, error) // 可选测试注入的重启命令执行器，为空时调用本机 docker CLI
 }
 
 func listDockerContainers(ctx context.Context, includeAll bool) ([]containerSummary, error) {
@@ -71,6 +76,11 @@ func listDockerContainers(ctx context.Context, includeAll bool) ([]containerSumm
 	return out, nil
 }
 
+// ==============================
+// 导出能力接口实现（ToolProvider / ViewProvider / TuiCanvasProvider / BoardStatusProvider）
+// ==============================
+
+// Tools 返回本插件暴露的 AI 工具定义清单（只读 list_containers 与需人工审批的 restart_container）。
 func (d *dockerInspector) Tools() []*pluginv1.ToolDefinition {
 	return []*pluginv1.ToolDefinition{
 		{
@@ -88,6 +98,8 @@ func (d *dockerInspector) Tools() []*pluginv1.ToolDefinition {
 	}
 }
 
+// CallTool 分发执行 list_containers（5 秒超时）与 restart_container（15 秒超时，校验容器名并经 "--" 隔离参数，
+// 成功后通过 [pluginsdk.HostClient.EmitUiEffect] 刷新视图并弹出提示）。
 func (d *dockerInspector) CallTool(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.CallToolRequest) (*pluginv1.CallToolResponse, error) {
 	switch req.GetToolName() {
 	case "list_containers":
@@ -140,6 +152,7 @@ func (d *dockerInspector) CallTool(ctx context.Context, host *pluginsdk.HostClie
 	}
 }
 
+// GetView 返回采用纯语义 Token 构建的 Docker 容器巡检声明式 SDUI 视图文档（ui.sdui@v1）。
 func (d *dockerInspector) GetView(ctx context.Context, _ *pluginsdk.HostClient, req *pluginv1.GetViewRequest) (*pluginv1.GetViewResponse, error) {
 	items, err := listDockerContainers(ctx, true)
 	errText := ""
@@ -175,10 +188,12 @@ func (d *dockerInspector) GetView(ctx context.Context, _ *pluginsdk.HostClient, 
 	}, nil
 }
 
+// InvokeAction 处理 SDUI 界面触发的交互动作并返回确认结果。
 func (d *dockerInspector) InvokeAction(_ context.Context, _ *pluginsdk.HostClient, _ *pluginv1.InvokeActionRequest) (*pluginv1.InvokeActionResponse, error) {
 	return &pluginv1.InvokeActionResponse{Ok: true, ResultJson: `{"ok":true}`}, nil
 }
 
+// RenderTui 为 VerdorCLI RustTUI 渲染当前本机全部 Docker 容器的纯字符巡检帧（ui.tui_canvas@v1）。
 func (d *dockerInspector) RenderTui(ctx context.Context, _ *pluginsdk.HostClient, req *pluginv1.RenderTuiRequest) (*pluginv1.RenderTuiResponse, error) {
 	items, err := listDockerContainers(ctx, true)
 	var b strings.Builder
@@ -199,6 +214,7 @@ func (d *dockerInspector) RenderTui(ctx context.Context, _ *pluginsdk.HostClient
 	}, nil
 }
 
+// GetBoardStatus 向实况看板推送当前运行中容器计数（board.status@v1）；Docker 不可用时降级返回 unavailable。
 func (d *dockerInspector) GetBoardStatus(ctx context.Context, _ *pluginsdk.HostClient, _ *pluginv1.GetBoardStatusRequest) (*pluginv1.GetBoardStatusResponse, error) {
 	items, err := listDockerContainers(ctx, false)
 	if err != nil {
@@ -214,6 +230,10 @@ func (d *dockerInspector) GetBoardStatus(ctx context.Context, _ *pluginsdk.HostC
 		},
 	}, nil
 }
+
+// ==============================
+// 进程入口
+// ==============================
 
 func main() {
 	impl := &dockerInspector{}

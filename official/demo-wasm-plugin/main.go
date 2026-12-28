@@ -11,7 +11,7 @@ import (
 )
 
 // ==============================
-// 宿主导入函数与线性内存分配桥
+// 私有宿主导入函数与线性内存桥接
 // ==============================
 
 //go:wasmimport verdor host_http_fetch
@@ -68,7 +68,7 @@ func packBytes(raw []byte) uint64 {
 }
 
 // ==============================
-// 零反射 Protobuf 线协议辅助函数
+// 私有零反射 Protobuf 线协议辅助函数
 // ==============================
 
 func appendTag(dst []byte, fieldNum uint32, wireType byte) []byte {
@@ -151,7 +151,7 @@ func walkFields(data []byte, fn func(fieldNum uint32, wireType byte, val []byte,
 }
 
 // ==============================
-// 宿主代理调用与 SDUI 节点编码
+// 私有宿主代理调用与 SDUI 节点编码
 // ==============================
 
 func callHostHTTP(url string) (statusCode int32, body string, errMsg string) {
@@ -316,6 +316,11 @@ func verdorResolveLinkCard(reqPtr, reqLen uint32) uint64 {
 	return packBytes(resp)
 }
 
+// ==============================
+// 私有宿主存储、日志与事件订阅代理辅助
+// ==============================
+
+// callHostSetSetting 经 verdor.host_set_setting（host.storage@v1）写入本插件私有非敏感 KV 配置。
 func callHostSetSetting(key, valueJSON string) (ok bool, rev uint64) {
 	var req []byte
 	req = appendString(req, 1, key)
@@ -343,6 +348,7 @@ func callHostSetSetting(key, valueJSON string) (ok bool, rev uint64) {
 	return ok, rev
 }
 
+// callHostEmitLog 经 verdor.host_emit_plugin_log 向宿主结构化日志环上报脱敏日志。
 func callHostEmitLog(level uint64, message string) {
 	var req []byte
 	req = appendVarint(req, 1, level)
@@ -357,6 +363,10 @@ func callHostEmitLog(level uint64, message string) {
 		verdorFree(respPtr, respLen)
 	}
 }
+
+// ==============================
+// WASM 导出事件与斜杠命令能力入口
+// ==============================
 
 // verdorOnEvent 非重入异步接收宿主推送的 PluginEventBatch，确认最大游标并上报结构化日志。
 //
@@ -394,6 +404,11 @@ func verdorListSlashCommands(_, _ uint32) uint64 {
 	return packBytes(resp)
 }
 
+// ==============================
+// 私有事件订阅代理辅助
+// ==============================
+
+// callHostUpdateSubscription 经 verdor.host_update_event_subscription（host.events@v1）动态登记订阅域。
 func callHostUpdateSubscription(domain string) bool {
 	var req []byte
 	req = appendString(req, 1, domain)
@@ -415,6 +430,10 @@ func callHostUpdateSubscription(domain string) bool {
 	verdorFree(respPtr, respLen)
 	return ok
 }
+
+// ==============================
+// WASM 导出斜杠命令执行与占位入口
+// ==============================
 
 // verdorInvokeSlashCommand 执行 WASM 斜杠命令并通过 host.storage@v1 持久化私有设置，
 // 同时显式注册 events:turn 订阅；ok 字段真实反映存储持久化结果。

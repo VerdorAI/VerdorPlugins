@@ -12,10 +12,20 @@ import (
 	"github.com/VerdorAI/VerdorDaemon/pkg/pluginsdk"
 )
 
+// ==============================
+// 私有链接匹配与插件实例
+// ==============================
+
 var linearLinkRe = regexp.MustCompile(`^https://linear\.app/([^/]+)/issue/([A-Z0-9]+-[0-9]+)(?:/.*)?$`)
 
+// linearWorkbench 实现 Linear 工作台参考插件的多能力 Provider 契约（依据 spec/0005 与 design/0014）。
 type linearWorkbench struct{}
 
+// ==============================
+// 导出能力接口实现（ToolProvider / ViewProvider / LinkCard / Slash / Mention / Events）
+// ==============================
+
+// Tools 返回本插件暴露的 AI 工具定义清单（需人工审批的 update_issue_state）。
 func (l *linearWorkbench) Tools() []*pluginv1.ToolDefinition {
 	return []*pluginv1.ToolDefinition{
 		{
@@ -27,6 +37,7 @@ func (l *linearWorkbench) Tools() []*pluginv1.ToolDefinition {
 	}
 }
 
+// CallTool 校验 update_issue_state 入参并通过 [pluginsdk.HostClient.EmitUiEffect] 驱动右侧面板打开、刷新与提示。
 func (l *linearWorkbench) CallTool(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.CallToolRequest) (*pluginv1.CallToolResponse, error) {
 	if req.GetToolName() != "update_issue_state" {
 		return &pluginv1.CallToolResponse{Ok: false, ErrorMessage: "unknown tool: " + req.GetToolName()}, nil
@@ -51,6 +62,7 @@ func (l *linearWorkbench) CallTool(ctx context.Context, host *pluginsdk.HostClie
 	return &pluginv1.CallToolResponse{Ok: true, OutputJson: string(out)}, nil
 }
 
+// GetView 返回面向移动端与 RustTUI 的声明式 SDUI 回退视图文档（ui.sdui@v1）。
 func (l *linearWorkbench) GetView(_ context.Context, _ *pluginsdk.HostClient, req *pluginv1.GetViewRequest) (*pluginv1.GetViewResponse, error) {
 	return &pluginv1.GetViewResponse{
 		Document: &pluginv1.ViewDocument{
@@ -72,10 +84,12 @@ func (l *linearWorkbench) GetView(_ context.Context, _ *pluginsdk.HostClient, re
 	}, nil
 }
 
+// InvokeAction 处理 SDUI 视图交互动作并返回确认结果。
 func (l *linearWorkbench) InvokeAction(_ context.Context, _ *pluginsdk.HostClient, _ *pluginv1.InvokeActionRequest) (*pluginv1.InvokeActionResponse, error) {
 	return &pluginv1.InvokeActionResponse{Ok: true, ResultJson: `{"ok":true}`}, nil
 }
 
+// ResolveLinkCard 匹配 linear.app/{workspace}/issue/{issueId} 链接并解析参考型 LinkCard（link.card@v1）。
 func (l *linearWorkbench) ResolveLinkCard(_ context.Context, _ *pluginsdk.HostClient, req *pluginv1.ResolveLinkCardRequest) (*pluginv1.ResolveLinkCardResponse, error) {
 	m := linearLinkRe.FindStringSubmatch(strings.TrimSpace(req.GetUrl()))
 	if len(m) != 3 {
@@ -202,6 +216,10 @@ func (l *linearWorkbench) OnEvent(ctx context.Context, host *pluginsdk.HostClien
 	}
 	return &pluginv1.OnEventResponse{Ok: true, AckCursor: ack}, nil
 }
+
+// ==============================
+// 进程入口
+// ==============================
 
 func main() {
 	impl := &linearWorkbench{}

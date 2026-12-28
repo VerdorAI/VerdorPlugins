@@ -43,9 +43,10 @@ func newDemoGrpcPlugin() *demoGrpcPlugin {
 }
 
 // ==============================
-// ToolProvider 接口实现
+// 导出 ToolProvider 接口实现
 // ==============================
 
+// Tools 返回本插件暴露的 AI 工具定义清单（只读 list_tasks 与需人工审批的 create_task）。
 func (p *demoGrpcPlugin) Tools() []*pluginv1.ToolDefinition {
 	return []*pluginv1.ToolDefinition{
 		{
@@ -63,6 +64,7 @@ func (p *demoGrpcPlugin) Tools() []*pluginv1.ToolDefinition {
 	}
 }
 
+// CallTool 分发执行 list_tasks 与 create_task；创建任务后通过 [pluginsdk.HostClient.EmitUiEffect] 推送增量补丁并打开右侧 Tab。
 func (p *demoGrpcPlugin) CallTool(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.CallToolRequest) (*pluginv1.CallToolResponse, error) {
 	switch req.GetToolName() {
 	case "list_tasks":
@@ -119,9 +121,10 @@ func (p *demoGrpcPlugin) CallTool(ctx context.Context, host *pluginsdk.HostClien
 }
 
 // ==============================
-// ViewProvider 接口实现
+// 导出 ViewProvider 接口实现
 // ==============================
 
+// GetView 返回当前任务看板的声明式 SDUI 视图文档（ui.sdui@v1），按 slot 区分主面板与详情 Sheet 标题。
 func (p *demoGrpcPlugin) GetView(_ context.Context, _ *pluginsdk.HostClient, req *pluginv1.GetViewRequest) (*pluginv1.GetViewResponse, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -182,6 +185,7 @@ func (p *demoGrpcPlugin) GetView(_ context.Context, _ *pluginsdk.HostClient, req
 	}, nil
 }
 
+// InvokeAction 处理 open_task_detail（展开详情 Sheet）与 add_sample（增量追加任务并返回 ViewPatch）交互动作。
 func (p *demoGrpcPlugin) InvokeAction(_ context.Context, _ *pluginsdk.HostClient, req *pluginv1.InvokeActionRequest) (*pluginv1.InvokeActionResponse, error) {
 	switch req.GetActionId() {
 	case "open_task_detail":
@@ -217,9 +221,10 @@ func (p *demoGrpcPlugin) InvokeAction(_ context.Context, _ *pluginsdk.HostClient
 }
 
 // ==============================
-// LinkCard、TUI 与看板能力实现
+// 导出 LinkCard、TUI、看板、事件与斜杠命令实现
 // ==============================
 
+// ResolveLinkCard 匹配 https://demo.verdor.dev/tasks/{taskId} 并构造参考型 LinkCard（link.card@v1）。
 func (p *demoGrpcPlugin) ResolveLinkCard(_ context.Context, _ *pluginsdk.HostClient, req *pluginv1.ResolveLinkCardRequest) (*pluginv1.ResolveLinkCardResponse, error) {
 	if !strings.HasPrefix(req.GetUrl(), "https://demo.verdor.dev/tasks/") {
 		return &pluginv1.ResolveLinkCardResponse{Matched: false}, nil
@@ -243,6 +248,7 @@ func (p *demoGrpcPlugin) ResolveLinkCard(_ context.Context, _ *pluginsdk.HostCli
 	}, nil
 }
 
+// RenderTui 为 VerdorCLI RustTUI 渲染任务列表字符帧，响应 j/k/Up/Down 移动游标并在后续帧仅返回 dirty_rows 差分（ui.tui_canvas@v1）。
 func (p *demoGrpcPlugin) RenderTui(_ context.Context, _ *pluginsdk.HostClient, req *pluginv1.RenderTuiRequest) (*pluginv1.RenderTuiResponse, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -288,6 +294,7 @@ func (p *demoGrpcPlugin) RenderTui(_ context.Context, _ *pluginsdk.HostClient, r
 	}, nil
 }
 
+// GetBoardStatus 统计未完成任务数并向实况看板返回紧凑状态行（board.status@v1）。
 func (p *demoGrpcPlugin) GetBoardStatus(_ context.Context, _ *pluginsdk.HostClient, _ *pluginv1.GetBoardStatusRequest) (*pluginv1.GetBoardStatusResponse, error) {
 	p.mu.Lock()
 	openCount := 0
@@ -309,6 +316,7 @@ func (p *demoGrpcPlugin) GetBoardStatus(_ context.Context, _ *pluginsdk.HostClie
 	}, nil
 }
 
+// OnEvent 接收宿主推送的订阅事件批，确认最大游标并经 host.storage@v1 上报结构化日志（host.events@v1）。
 func (p *demoGrpcPlugin) OnEvent(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.OnEventRequest) (*pluginv1.OnEventResponse, error) {
 	var ack uint64
 	for _, ev := range req.GetEvents() {
@@ -325,6 +333,7 @@ func (p *demoGrpcPlugin) OnEvent(ctx context.Context, host *pluginsdk.HostClient
 	return &pluginv1.OnEventResponse{Ok: true, AckCursor: ack}, nil
 }
 
+// ListSlashCommands 注册 /demo-grpc-plugin:tasks 命名空间斜杠命令（command.slash@v1）。
 func (p *demoGrpcPlugin) ListSlashCommands(_ context.Context, _ *pluginsdk.HostClient, _ *pluginv1.ListSlashCommandsRequest) (*pluginv1.ListSlashCommandsResponse, error) {
 	return &pluginv1.ListSlashCommandsResponse{
 		Commands: []*pluginv1.PluginSlashCommand{
@@ -333,6 +342,7 @@ func (p *demoGrpcPlugin) ListSlashCommands(_ context.Context, _ *pluginsdk.HostC
 	}, nil
 }
 
+// InvokeSlashCommand 将筛选参数写入插件私有设置（storage:own）并返回当前任务总数摘要。
 func (p *demoGrpcPlugin) InvokeSlashCommand(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.InvokeSlashCommandRequest) (*pluginv1.InvokeSlashCommandResponse, error) {
 	if host != nil {
 		val, _ := json.Marshal(map[string]string{"last_filter": strings.TrimSpace(req.GetArguments())})

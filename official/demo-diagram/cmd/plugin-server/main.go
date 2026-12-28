@@ -117,9 +117,9 @@ func newDemoDiagramPlugin() *demoDiagramPlugin {
 	return &demoDiagramPlugin{}
 }
 
-// ------------------------------
-// ArtifactTypeProvider 实现
-// ------------------------------
+// ==============================
+// 导出 ArtifactTypeProvider 实现（artifact.type@v1）
+// ==============================
 
 // GetArtifactTypeGuidance 渐进式披露 `diagram` 类型的 Mermaid 写作规范与可选参考页。
 func (p *demoDiagramPlugin) GetArtifactTypeGuidance(
@@ -516,9 +516,9 @@ func (p *demoDiagramPlugin) ExportArtifact(
 	}
 }
 
-// ------------------------------
-// ViewProvider 实现（ui.sdui@v1）
-// ------------------------------
+// ==============================
+// 导出 ViewProvider 实现（ui.sdui@v1）
+// ==============================
 
 // GetView 响应 `view_id = "artifact:<artifact_id>@v<version>"`，调用 `host.Artifact()`
 // 全 Unary 接口读取 `diagram.mmd` 并构建纯语义 Token 的声明式 SDUI 预览卡片。
@@ -1056,20 +1056,20 @@ func buildInfoDocument(viewID string, en bool) *pluginv1.ViewDocument {
 // ==============================
 
 type diagramStats struct {
-	KindKey       string
-	KindLabel     string
-	NodeCount     int
-	EdgeCount     int
-	SubgraphCount int
-	LineCount     int
+	KindKey       string // Mermaid 图表声明关键字（小写）
+	KindLabel     string // 本地化图表类型展示名称
+	NodeCount     int    // 去重统计的节点/参与者数量
+	EdgeCount     int    // 连线/箭头语句数量
+	SubgraphCount int    // subgraph 分组数量
+	LineCount     int    // 剔除空白、frontmatter 与注释后的有效语句行数
 }
 
 type mermaidStmt struct {
-	LineNo  uint32
-	Section string
-	Kind    string // "header" | "subgraph" | "node" | "edge" | "participant" | "stmt"
-	NodeID  string
-	Text    string
+	LineNo  uint32 // 原始源码行号（1 起始）
+	Section string // 所属逻辑分区标签（header / subgraph / node / participant / diagram）
+	Kind    string // 语句类别（"header" | "subgraph" | "node" | "edge" | "participant" | "stmt"）
+	NodeID  string // 提取出的主节点或参与者标识（无则为空）
+	Text    string // 归一化后的语句文本
 }
 
 func stripFrontmatterAndComments(source string) []struct {

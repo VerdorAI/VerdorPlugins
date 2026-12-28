@@ -10,7 +10,7 @@
 
 <p>
   <strong>Official Plugin Marketplace, Built-in Capability Catalog, Reference Templates &amp; Community Registry for Verdor (幽篁)</strong><br />
-  gRPC / WASM / MCP Multi-Runtime · Dual-Zone Curated Market (<code>plugins.verdor.dev</code>) · Zero-Dependency Validation
+  gRPC / WASM / MCP / Assets Multi-Runtime · Dual-Zone Curated Market (<code>plugins.verdor.dev</code>) · Zero-Dependency Validation
 </p>
 
 <p>
@@ -20,7 +20,7 @@
 <p>
   <a href="https://github.com/VerdorAI/VerdorPlugins/actions/workflows/validate-registry.yml"><img src="https://img.shields.io/github/actions/workflow/status/VerdorAI/VerdorPlugins/validate-registry.yml?branch=master&style=flat-square&label=Registry%20Check" alt="Registry Check" /></a>
   <a href="https://plugins.verdor.dev"><img src="https://img.shields.io/badge/Market-plugins.verdor.dev-6B5B95?style=flat-square" alt="plugins.verdor.dev" /></a>
-  <img src="https://img.shields.io/badge/Runtimes-gRPC%20%7C%20WASM%20%7C%20MCP-2B5B84?style=flat-square" alt="Runtimes" />
+  <img src="https://img.shields.io/badge/Runtimes-gRPC%20%7C%20WASM%20%7C%20MCP%20%7C%20Assets-2B5B84?style=flat-square" alt="Runtimes" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-4A6B5D?style=flat-square" alt="MIT License" /></a>
 </p>
 
@@ -46,7 +46,7 @@
    - **Official Extensions**: Source code and manifests for GitHub collaboration, Linear workbench, local Docker inspection, Mermaid diagram artifacts, and managed MCP bridging;
    - **Built-in Capability Catalog ([`official/builtin-catalog/`](./official/builtin-catalog/))**: Catalog metadata for reserved `verdor-*` built-in capabilities (such as the shared host browser `verdor-browser`), for discovery only and not overridable by third-party installs.
 2. **Community Registry & Dual-Zone Marketplace Indexes ([`community/`](./community/) · [`registry/`](./registry/))**:
-   - Registers community third-party plugins (`grpc`, `wasm`, `mcp`) verified against JSON Schemas and security guardrails;
+   - Registers community third-party plugins (`grpc`, `wasm`, `mcp`, `assets`) verified against JSON Schemas and security guardrails across all 28 open Abilities;
    - Zero-dependency Python tooling ([`scripts/registry.py`](./scripts/registry.py)) builds both the legacy-compatible [`registry/index.json`](./registry/index.json) and the dual-zone [`registry/verdor-market.index.json`](./registry/verdor-market.index.json) snapshot (covering plugins, curated MCP servers, and Skills).
 3. **Edge Marketplace API & Offline-Ready Portal ([`worker/`](./worker/) · [`web/`](./web/))**:
    - Cloudflare Workers + D1 + R2 read-only catalog API paired with a zero-CDN, dual-theme static browser portal.
@@ -60,7 +60,7 @@ flowchart LR
   Validator["scripts/registry.py<br/>Schema Check · Security Gates · Index Builder"] --> Indexes["registry/index.json<br/>verdor-market.index.json"]
   Indexes --> Market["Cloudflare Worker + D1<br/>plugins.verdor.dev"]
   Market --> Clients["VerdorDesktop / VerdorCLI<br/>Discovery & Controlled Install"]
-  Clients --> Daemon["VerdorDaemon Single Execution Host<br/>gRPC / wazero WASM / MCP"]
+  Clients --> Daemon["VerdorDaemon Single Execution Host<br/>gRPC / wazero WASM / MCP / Assets"]
 ```
 
 ---
@@ -71,6 +71,8 @@ flowchart LR
 
 ### Built-in Capability Catalog (`builtin`)
 
+> Note: This catalog lists reserved platform-level descriptive entries (`channel: "builtin"`, `installable: false`). Official open-contract built-in plugins shipped inside the `VerdorDaemon` binary (such as `verdor-github` and `verdor-pet`) live in `VerdorDaemon/plugins/` and are tracked separately from this catalog count.
+
 | Plugin ID | Name | Description | Channel | Docs |
 | --- | --- | --- | --- | --- |
 | `verdor-browser` | Shared Host Browser | CDP/Playwright collaborative browser built into the daemon with four isolation tiers | `builtin` (reserved) | [Read](./official/builtin-catalog/verdor-browser/README.md) |
@@ -80,10 +82,10 @@ flowchart LR
 | Plugin ID | Name | Runtime | Provides (`abilities`) | Categories | Docs |
 | --- | --- | --- | --- | --- | --- |
 | `demo-diagram` | Diagram Artifact (Mermaid Demo) | `grpc` | `artifact.type@v1`, `ui.sdui@v1` | `template`, `productivity` | [Read](./official/demo-diagram/README.md) |
-| `demo-grpc-plugin` | Verdor Demo Workbench (gRPC) | `grpc` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `ui.iframe@v1`, `ui.tui_canvas@v1`, `link.card@v1`, `board.status@v1` | `template` | [Read](./official/demo-grpc-plugin/README.md) |
-| `demo-wasm-plugin` | Verdor Demo Sandbox (WASM) | `wasm` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `link.card@v1` | `template`, `sandbox` | [Read](./official/demo-wasm-plugin/README.md) |
-| `github-bridge` | GitHub Bridge | `grpc` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `link.card@v1`, `board.status@v1` | `developer-tools` | [Read](./official/github-bridge/README.md) |
-| `linear-workbench` | Linear Workbench | `grpc` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `ui.iframe@v1`, `link.card@v1` | `productivity` | [Read](./official/linear-workbench/README.md) |
+| `demo-grpc-plugin` | Verdor Demo Workbench (gRPC) | `grpc` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `ui.iframe@v1`, `ui.tui_canvas@v1`, `link.card@v1`, `board.status@v1`, `command.slash@v1` | `template` | [Read](./official/demo-grpc-plugin/README.md) |
+| `demo-wasm-plugin` | Verdor Demo Sandbox (WASM) | `wasm` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `link.card@v1`, `command.slash@v1` | `template`, `sandbox` | [Read](./official/demo-wasm-plugin/README.md) |
+| `github-bridge` | GitHub Bridge | `grpc` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `link.card@v1`, `board.status@v1`, `git.commit_message@v1` | `developer-tools` | [Read](./official/github-bridge/README.md) |
+| `linear-workbench` | Linear Workbench | `grpc` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `ui.iframe@v1`, `link.card@v1`, `command.slash@v1`, `context.mention@v1` | `productivity` | [Read](./official/linear-workbench/README.md) |
 | `docker-inspector` | Docker Inspector | `grpc` | `ai.tools@v1`, `ui.right_side@v1`, `ui.sdui@v1`, `ui.tui_canvas@v1`, `board.status@v1` | `devops` | [Read](./official/docker-inspector/README.md) |
 | `mcp-filesystem` | Managed Workspace MCP Filesystem | `mcp` | `ai.tools@v1` | `mcp` | [Read](./official/mcp-filesystem/README.md) |
 
@@ -99,9 +101,9 @@ flowchart LR
 
 ## Installing Plugins in Verdor
 
-Verdor enforces **daemon-only execution** (Desktop, Rust TUI, and Mobile clients never execute plugin backends locally; all plugins run under `VerdorDaemon`'s host sandbox):
+Verdor enforces **daemon-only execution** (Desktop, Rust TUI, and Mobile clients never execute plugin backends locally; `VerdorDaemon` governs plugins across isolated `grpc` subprocesses, in-process `wazero` linear-memory WASM sandboxes, managed `mcp`, and code-free `assets` bundles):
 
-- **User-Global Install**: Place the plugin directory at `~/.verdor/daemon/plugins/<plugin-id>/`;
+- **User-Global Install**: Place the plugin directory at `~/.verdor/daemon/plugins/<plugin-id>/` (only non-sensitive base permissions are auto-granted without an explicit grant; sensitive permissions remain default-deny until approved in the client);
 - **Workspace-Scoped Install**: Place the plugin directory at `<workspace>/.verdor/plugins/<plugin-id>/` (default-deny; requires explicit user trust approval bound to `manifest_hash` before first launch).
 
 Example using the official zero-dependency WASM sandbox template:
@@ -110,7 +112,7 @@ Example using the official zero-dependency WASM sandbox template:
 make build-wasm
 mkdir -p ~/.verdor/daemon/plugins/demo-wasm-plugin/wasm
 cp official/demo-wasm-plugin/manifest.json ~/.verdor/daemon/plugins/demo-wasm-plugin/
-cp dist/demo-wasm-plugin/plugin.wasm ~/.verdor/daemon/plugins/demo-wasm-plugin/wasm/plugin.wasm
+cp dist/demo-wasm-plugin/wasm/plugin.wasm ~/.verdor/daemon/plugins/demo-wasm-plugin/wasm/plugin.wasm
 ```
 
 ---
@@ -121,16 +123,16 @@ cp dist/demo-wasm-plugin/plugin.wasm ~/.verdor/daemon/plugins/demo-wasm-plugin/w
 # Validate all builtin, official, and community manifests, listings, and security rules
 make validate
 
-# Rebuild registry/index.json (required after editing listing.json, manifest.json, or categories.json)
+# Rebuild both registry/index.json and registry/verdor-market.index.json
 make build-index
 
-# Verify generated index consistency (same check enforced by CI)
+# Verify generated dual-index consistency (same check enforced by CI)
 make check-index
 
-# Run Python registry validator tests and Cloudflare Worker tests
+# Run Python registry validator tests, Cloudflare Worker tests, and Go plugin tests
 make test
 
-# Compile the zero-dependency WASM reference plugin to dist/demo-wasm-plugin/plugin.wasm
+# Compile the zero-dependency WASM reference plugin to dist/demo-wasm-plugin/wasm/plugin.wasm
 make build-wasm
 
 # Remove build artifacts under dist/
@@ -139,7 +141,7 @@ make clean
 
 **Registry Guardrails**:
 - Plugin IDs must match `^[a-z][a-z0-9-]{1,47}$`; reserved prefixes (`verdor-*`, `core-*`, `builtin-*`, `system-*`) are restricted to `builtin`;
-- Write-capable AI tools must declare `"requiresApproval": true`; symlinks, closed-source binaries, and hardcoded credentials are strictly rejected;
+- Write-capable AI tools in third-party marketplace plugins must statically declare `"requiresApproval": true` (the daemon's dynamic in-process approval evaluator is restricted to official `builtin` plugins); symlinks, closed-source binaries, and hardcoded credentials are strictly rejected;
 - `official/demo-wasm-plugin` keeps a standalone zero-dependency `go.mod` without reflection Protobuf; root `go.mod` uses a local `replace` pointing to sibling `../VerdorDaemon`.
 
 ---
@@ -187,6 +189,7 @@ When `MARKET_D1_DATABASE_ID` is unset, the workflow runs in sync-only mode using
 | **[VerdorDaemon](https://github.com/VerdorAI/VerdorDaemon)** | Go 1.26 local host daemon & multi-runtime plugin host |
 | **[VerdorDesktop](https://github.com/VerdorAI/VerdorDesktop)** | Electron 45 + React 19 desktop & pure Web workbench with dual-zone marketplace |
 | **[VerdorCLI](https://github.com/VerdorAI/VerdorCLI)** | Rust CLI, REPL & full-screen TUI client supporting plugin SDUI & canvas |
+| **[VerdorMobile](https://github.com/VerdorAI/VerdorMobile)** | Flutter mobile client for iOS, Android & HarmonyOS NEXT (pure `widgets.dart` SDUI & window fallbacks) |
 | **[VerdorHub](https://github.com/VerdorAI/VerdorHub)** | Optional self-hosted zero-knowledge relay & account hub |
 | **[VerdorIndex](https://github.com/VerdorAI/VerdorIndex)** | `verdor.dev` portal, install scripts & multi-client update center |
 | **[VerdorDocument](https://github.com/VerdorAI/VerdorDocument)** | Central engineering docs & [Open Plugin API Spec](https://github.com/VerdorAI/VerdorDocument/blob/master/engineering/spec/0005-product-open-plugin-api.md) |

@@ -24,7 +24,7 @@
       "host.secret@v1",
       "host.ui_effect@v1",
       "host.git@v1",
-      "host.workspace@v1",
+      "host.storage@v1",
       "host.events@v1"
     ]
   },
@@ -35,7 +35,7 @@
     "git:status",
     "git:diff",
     "git:worktrees",
-    "workspace:read",
+    "storage:own",
     "events:workspace"
   ],
   "links": [

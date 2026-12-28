@@ -13,6 +13,10 @@ import (
 	"github.com/VerdorAI/VerdorDaemon/pkg/pluginsdk"
 )
 
+// ==============================
+// 私有正则校验与插件实例
+// ==============================
+
 var (
 	ghLinkRe = regexp.MustCompile(`^https://github\.com/([^/]+)/([^/]+)/(issues|pull)/([0-9]+)$`)
 	ghSlugRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
@@ -26,9 +30,14 @@ func validateGitHubSlug(s string) bool {
 	return ghSlugRe.MatchString(s)
 }
 
-// githubBridge 实现 GitHub 协同插件的完整 Provider 契约（含 host.git@v1、events:workspace 与 git.commit_message@v1）。
+// githubBridge 实现 GitHub 协同插件的完整 Provider 契约（依据 spec/0005 与 design/0014，含 host.git@v1、events:workspace 与 git.commit_message@v1）。
 type githubBridge struct{}
 
+// ==============================
+// 导出能力接口实现（ToolProvider / ViewProvider / LinkCard / Board / Events / CommitMessage）
+// ==============================
+
+// Tools 返回本插件暴露的 AI 工具定义清单（get_pull_request、需人工审批的 comment_issue 与 inspect_local_git）。
 func (g *githubBridge) Tools() []*pluginv1.ToolDefinition {
 	return []*pluginv1.ToolDefinition{
 		{
@@ -52,6 +61,8 @@ func (g *githubBridge) Tools() []*pluginv1.ToolDefinition {
 	}
 }
 
+// CallTool 分发执行 GitHub PR 查询、Issue/PR 评论（经 host.http@v1 与 secret:github_token 代理）
+// 及本地 Git 状态与 Worktree 巡检（经 host.git@v1 代理）。
 func (g *githubBridge) CallTool(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.CallToolRequest) (*pluginv1.CallToolResponse, error) {
 	switch req.GetToolName() {
 	case "get_pull_request":
@@ -163,6 +174,7 @@ func (g *githubBridge) CallTool(ctx context.Context, host *pluginsdk.HostClient,
 	}
 }
 
+// GetView 返回采用纯语义 Token 构建的 GitHub 协同桥声明式 SDUI 视图文档（ui.sdui@v1）。
 func (g *githubBridge) GetView(_ context.Context, _ *pluginsdk.HostClient, req *pluginv1.GetViewRequest) (*pluginv1.GetViewResponse, error) {
 	return &pluginv1.GetViewResponse{
 		Document: &pluginv1.ViewDocument{
@@ -184,10 +196,12 @@ func (g *githubBridge) GetView(_ context.Context, _ *pluginsdk.HostClient, req *
 	}, nil
 }
 
+// InvokeAction 处理 SDUI 视图触发的交互动作并返回确认结果。
 func (g *githubBridge) InvokeAction(_ context.Context, _ *pluginsdk.HostClient, _ *pluginv1.InvokeActionRequest) (*pluginv1.InvokeActionResponse, error) {
 	return &pluginv1.InvokeActionResponse{Ok: true, ResultJson: `{"status":"ok"}`}, nil
 }
 
+// ResolveLinkCard 匹配 github.com/{owner}/{repo}/(issues|pull)/{number} 链接并构造参考型 LinkCard（link.card@v1）。
 func (g *githubBridge) ResolveLinkCard(_ context.Context, _ *pluginsdk.HostClient, req *pluginv1.ResolveLinkCardRequest) (*pluginv1.ResolveLinkCardResponse, error) {
 	m := ghLinkRe.FindStringSubmatch(strings.TrimSpace(req.GetUrl()))
 	if len(m) != 5 {
@@ -213,6 +227,7 @@ func (g *githubBridge) ResolveLinkCard(_ context.Context, _ *pluginsdk.HostClien
 	}, nil
 }
 
+// GetBoardStatus 向实况看板输出 GitHub Bridge 就绪状态行（board.status@v1）。
 func (g *githubBridge) GetBoardStatus(_ context.Context, _ *pluginsdk.HostClient, _ *pluginv1.GetBoardStatusRequest) (*pluginv1.GetBoardStatusResponse, error) {
 	return &pluginv1.GetBoardStatusResponse{
 		Items: []*pluginv1.BoardStatusItem{
@@ -275,6 +290,10 @@ func (g *githubBridge) SuggestCommitMessage(_ context.Context, _ *pluginsdk.Host
 	}, nil
 }
 
+// ==============================
+// 进程入口
+// ==============================
+
 func main() {
 	impl := &githubBridge{}
 	if err := pluginsdk.Serve(pluginsdk.ServeConfig{
@@ -293,7 +312,7 @@ func main() {
 			pluginsdk.AbilityHostSecret,
 			pluginsdk.AbilityHostUiEffect,
 			pluginsdk.AbilityHostGit,
-			pluginsdk.AbilityHostWorkspace,
+			pluginsdk.AbilityHostStorage,
 			pluginsdk.AbilityHostEvents,
 		},
 		Tools:         impl,

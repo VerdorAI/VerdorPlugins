@@ -381,7 +381,7 @@
           "host.secret@v1",
           "host.ui_effect@v1",
           "host.git@v1",
-          "host.workspace@v1",
+          "host.storage@v1",
           "host.events@v1"
         ]
       },
@@ -392,7 +392,7 @@
         "git:status",
         "git:diff",
         "git:worktrees",
-        "workspace:read",
+        "storage:own",
         "events:workspace"
       ],
       "platforms": [
@@ -415,7 +415,7 @@
         "path": "official/github-bridge"
       },
       "entryPath": "official/github-bridge",
-      "manifestSha256": "baaafe8fe16fabaa720fdb8c714517012a6c5b3fb40c2cd9d1a835faede9beb2"
+      "manifestSha256": "210785db72eadf4368f09d73fb5dfa83b1c4f667e4d456974320c3a3f53968f1"
     },
     {
       "id": "linear-workbench",

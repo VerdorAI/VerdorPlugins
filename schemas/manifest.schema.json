@@ -455,7 +455,40 @@
           },
           "description": { "type": "string", "minLength": 1 },
           "requiresApproval": { "type": "boolean" },
-          "inputSchema": { "type": "object" }
+          "inputSchema": { "type": "object" },
+          "timelineDefaultTitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "timelineIcon": {
+            "type": "string",
+            "enum": [
+              "puzzle",
+              "git-pull-request",
+              "git-commit",
+              "git-commit-horizontal",
+              "git-branch",
+              "circle-dot",
+              "check-circle",
+              "alert-triangle",
+              "x-circle",
+              "search",
+              "file-code",
+              "terminal",
+              "globe",
+              "database",
+              "layers",
+              "message-square",
+              "sparkles",
+              "shield",
+              "shield-check",
+              "play",
+              "clock",
+              "activity",
+              "external-link"
+            ]
+          }
         }
       }
     },

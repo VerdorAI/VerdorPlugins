@@ -62,6 +62,8 @@
       "name": "list_tasks",
       "description": "List tasks managed by demo-grpc-plugin",
       "requiresApproval": false,
+      "timelineDefaultTitle": "查看示例任务列表",
+      "timelineIcon": "layers",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -73,6 +75,8 @@
       "name": "create_task",
       "description": "Create a new task and push a live ViewPatch + open_tab UI effect",
       "requiresApproval": true,
+      "timelineDefaultTitle": "创建示例任务",
+      "timelineIcon": "check-circle",
       "inputSchema": {
         "type": "object",
         "properties": {

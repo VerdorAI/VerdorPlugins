@@ -64,14 +64,58 @@ func (p *demoGrpcPlugin) Tools() []*pluginv1.ToolDefinition {
 	}
 }
 
-// CallTool 分发执行 list_tasks 与 create_task；创建任务后通过 [pluginsdk.HostClient.EmitUiEffect] 推送增量补丁并打开右侧 Tab。
+// CallTool 分发执行 list_tasks 与 create_task；执行期上报实时进度（design/0097），
+// 终态返回结构化时间线动作卡，并在创建任务后通过 [pluginsdk.HostClient.EmitUiEffect] 推送增量补丁。
 func (p *demoGrpcPlugin) CallTool(ctx context.Context, host *pluginsdk.HostClient, req *pluginv1.CallToolRequest) (*pluginv1.CallToolResponse, error) {
+	execID := strings.TrimSpace(req.GetExecutionId())
 	switch req.GetToolName() {
 	case "list_tasks":
+		if host != nil && execID != "" {
+			pct := int32(50)
+			_, _ = host.ReportToolProgress(ctx, &pluginv1.ReportToolProgressRequest{
+				ExecutionId: execID,
+				Headline:    "正在读取示例任务列表",
+				Icon:        "layers",
+				Tone:        "primary",
+				Percent:     &pct,
+				CurrentStep: 1,
+				TotalSteps:  1,
+			})
+		}
 		p.mu.Lock()
-		raw, _ := json.Marshal(p.tasks)
+		snapshot := append([]taskItem(nil), p.tasks...)
+		raw, _ := json.Marshal(snapshot)
 		p.mu.Unlock()
-		return &pluginv1.CallToolResponse{Ok: true, OutputJson: string(raw)}, nil
+		openCount := 0
+		for _, t := range snapshot {
+			if t.Status == "open" {
+				openCount++
+			}
+		}
+		return &pluginv1.CallToolResponse{
+			Ok:         true,
+			OutputJson: string(raw),
+			TimelineCard: &pluginv1.PluginTimelineCard{
+				Title:    fmt.Sprintf("已获取 %d 项示例任务", len(snapshot)),
+				Subtitle: "Demo 工作台",
+				Icon:     "layers",
+				Tone:     "done",
+				Badges: []*pluginv1.PluginTimelineBadge{
+					{Label: fmt.Sprintf("进行中 %d", openCount), Tone: "primary"},
+					{Label: fmt.Sprintf("总计 %d", len(snapshot)), Tone: "muted"},
+				},
+				Actions: []*pluginv1.PluginTimelineAction{
+					{
+						Id:       "open-demo-main",
+						Label:    "打开工作台",
+						Icon:     "external-link",
+						Tone:     "primary",
+						Kind:     "open_view",
+						TargetId: "main",
+					},
+				},
+			},
+		}, nil
 
 	case "create_task":
 		var in struct {
@@ -81,6 +125,23 @@ func (p *demoGrpcPlugin) CallTool(ctx context.Context, host *pluginsdk.HostClien
 		title := strings.TrimSpace(in.Title)
 		if title == "" {
 			title = "AI 创建的新任务"
+		}
+		if host != nil && execID != "" {
+			pct := int32(40)
+			_, _ = host.ReportToolProgress(ctx, &pluginv1.ReportToolProgressRequest{
+				ExecutionId: execID,
+				Headline:    "正在创建示例任务",
+				DetailText:  title,
+				Icon:        "check-circle",
+				Tone:        "primary",
+				Percent:     &pct,
+				CurrentStep: 1,
+				TotalSteps:  2,
+				Steps: []*pluginv1.PluginTimelineProgressStep{
+					{Id: "write", Label: "写入任务记录", Status: "running"},
+					{Id: "sync", Label: "同步工作台视图", Status: "pending"},
+				},
+			})
 		}
 
 		p.mu.Lock()
@@ -113,7 +174,33 @@ func (p *demoGrpcPlugin) CallTool(ctx context.Context, host *pluginsdk.HostClien
 			})
 		}
 		outJSON, _ := json.Marshal(item)
-		return &pluginv1.CallToolResponse{Ok: true, OutputJson: string(outJSON)}, nil
+		return &pluginv1.CallToolResponse{
+			Ok:         true,
+			OutputJson: string(outJSON),
+			TimelineCard: &pluginv1.PluginTimelineCard{
+				Title:    fmt.Sprintf("已创建任务 %s", item.ID),
+				Subtitle: item.Title,
+				Icon:     "check-circle",
+				Tone:     "done",
+				Badges: []*pluginv1.PluginTimelineBadge{
+					{Label: "Open", Tone: "primary"},
+				},
+				Fields: []*pluginv1.PluginTimelineField{
+					{Label: "编号", Value: item.ID, Monospace: true},
+					{Label: "状态", Value: item.Status},
+				},
+				Actions: []*pluginv1.PluginTimelineAction{
+					{
+						Id:       "open-demo-workbench",
+						Label:    "在右侧查看",
+						Icon:     "external-link",
+						Tone:     "primary",
+						Kind:     "open_view",
+						TargetId: "main",
+					},
+				},
+			},
+		}, nil
 
 	default:
 		return &pluginv1.CallToolResponse{Ok: false, ErrorMessage: "unknown tool: " + req.GetToolName()}, nil

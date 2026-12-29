@@ -111,6 +111,40 @@ SETTING_ITEM_ALLOWED_KEYS = {
     "options",
 }
 SLASH_COMMAND_ALLOWED_KEYS = {"name", "description", "argumentHint"}
+TOOL_ALLOWED_KEYS = {
+    "name",
+    "description",
+    "requiresApproval",
+    "inputSchema",
+    "timelineDefaultTitle",
+    "timelineIcon",
+}
+TIMELINE_ICON_ALLOWLIST = {
+    "puzzle",
+    "git-pull-request",
+    "git-commit",
+    "git-commit-horizontal",
+    "git-branch",
+    "circle-dot",
+    "check-circle",
+    "alert-triangle",
+    "x-circle",
+    "search",
+    "file-code",
+    "terminal",
+    "globe",
+    "database",
+    "layers",
+    "message-square",
+    "sparkles",
+    "shield",
+    "shield-check",
+    "play",
+    "clock",
+    "activity",
+    "external-link",
+}
+MAX_TIMELINE_DEFAULT_TITLE_LEN = 120
 WINDOW_BLUEPRINT_ALLOWED_KEYS = {
     "windowKey",
     "preset",
@@ -326,6 +360,24 @@ def validate_manifest(
         if not isinstance(i18n, dict):
             errs.append(f"{mlabel}: i18n 必须为对象")
         else:
+            def _validate_locale_dict(loc_label: str, loc_obj: dict[str, Any]) -> None:
+                tl_titles = loc_obj.get("toolTimelineTitles")
+                if tl_titles is not None:
+                    if not isinstance(tl_titles, dict):
+                        errs.append(f"{loc_label}.toolTimelineTitles 必须为对象（工具名到标题映射）")
+                    else:
+                        for tkey, tval in tl_titles.items():
+                            if not isinstance(tkey, str) or not TOOL_NAME_RE.match(tkey):
+                                errs.append(f"{loc_label}.toolTimelineTitles 含非法工具键 {tkey!r}")
+                            if not isinstance(tval, str) or not tval.strip():
+                                errs.append(
+                                    f"{loc_label}.toolTimelineTitles[{tkey!r}] 必须为非空字符串"
+                                )
+                            elif len(tval.strip()) > MAX_TIMELINE_DEFAULT_TITLE_LEN:
+                                errs.append(
+                                    f"{loc_label}.toolTimelineTitles[{tkey!r}] 长度超过 {MAX_TIMELINE_DEFAULT_TITLE_LEN}"
+                                )
+
             for k, v in i18n.items():
                 if k == "defaultLocale":
                     if not isinstance(v, str) or not LOCALE_TAG_RE.match(v):
@@ -349,9 +401,13 @@ def validate_manifest(
                                 errs.append(f"{mlabel}: i18n.locales 键 {loc_tag!r} 必须为合法 BCP-47 语言标签")
                             if not isinstance(loc_dict, dict):
                                 errs.append(f"{mlabel}: i18n.locales[{loc_tag!r}] 必须为对象")
+                            else:
+                                _validate_locale_dict(f"{mlabel}: i18n.locales[{loc_tag!r}]", loc_dict)
                 elif LOCALE_TAG_RE.match(str(k)):
                     if not isinstance(v, dict):
                         errs.append(f"{mlabel}: i18n[{k!r}] 必须为对象")
+                    else:
+                        _validate_locale_dict(f"{mlabel}: i18n[{k!r}]", v)
                 else:
                     errs.append(f"{mlabel}: i18n 包含非法键 {k!r}")
 
@@ -868,15 +924,36 @@ def validate_manifest(
         if not isinstance(tools, list):
             errs.append(f"{mlabel}: tools 必须为数组")
         else:
-            for tool in tools:
+            for idx, tool in enumerate(tools):
                 if not isinstance(tool, dict):
-                    errs.append(f"{mlabel}: tools 元素必须为对象")
+                    errs.append(f"{mlabel}: tools[{idx}] 元素必须为对象")
                     continue
+                extra_tkeys = sorted(set(tool.keys()) - TOOL_ALLOWED_KEYS)
+                if extra_tkeys:
+                    errs.append(f"{mlabel}: tools[{idx}] 包含未允许字段 {extra_tkeys!r}")
                 tname = tool.get("name", "")
                 if not isinstance(tname, str) or not TOOL_NAME_RE.match(tname):
                     errs.append(f"{mlabel}: 非法 tool.name={tname!r}")
                 if not isinstance(tool.get("description"), str) or not tool["description"].strip():
                     errs.append(f"{mlabel}: tool {tname!r} 缺少 description")
+                req_appr = tool.get("requiresApproval")
+                if req_appr is not None and not isinstance(req_appr, bool):
+                    errs.append(f"{mlabel}: tool {tname!r} requiresApproval 必须为布尔值")
+                in_schema = tool.get("inputSchema")
+                if in_schema is not None and not isinstance(in_schema, dict):
+                    errs.append(f"{mlabel}: tool {tname!r} inputSchema 必须为对象")
+                tl_title = tool.get("timelineDefaultTitle")
+                if tl_title is not None:
+                    if not isinstance(tl_title, str) or not tl_title.strip():
+                        errs.append(f"{mlabel}: tool {tname!r} timelineDefaultTitle 必须为非空字符串")
+                    elif len(tl_title.strip()) > MAX_TIMELINE_DEFAULT_TITLE_LEN:
+                        errs.append(
+                            f"{mlabel}: tool {tname!r} timelineDefaultTitle 长度超过 {MAX_TIMELINE_DEFAULT_TITLE_LEN}"
+                        )
+                tl_icon = tool.get("timelineIcon")
+                if tl_icon is not None:
+                    if not isinstance(tl_icon, str) or tl_icon not in TIMELINE_ICON_ALLOWLIST:
+                        errs.append(f"{mlabel}: tool {tname!r} timelineIcon={tl_icon!r} 不在允许白名单内")
 
     slash_commands = manifest.get("slashCommands")
     if slash_commands is not None:

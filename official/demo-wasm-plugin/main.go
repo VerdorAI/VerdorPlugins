@@ -26,6 +26,9 @@ func hostEmitPluginLog(reqPtr, reqLen uint32) uint64
 //go:wasmimport verdor host_update_event_subscription
 func hostUpdateEventSubscription(reqPtr, reqLen uint32) uint64
 
+//go:wasmimport verdor host_report_tool_progress
+func hostReportToolProgress(reqPtr, reqLen uint32) uint64
+
 // allocStore 保持当前由 verdorAlloc 分配且尚未被 verdorFree 释放的切片引用，
 // 防止 Go 垃圾回收器在宿主或插件跨越 ABI 读写线性内存期间回收底层缓冲区。
 var allocStore = map[uint32][]byte{}
@@ -198,21 +201,66 @@ func encodeViewNode(id, kind, label, text, tone, actionID string, children [][]b
 	return out
 }
 
+func callHostReportToolProgress(executionID, headline, icon, tone string, percent uint64) {
+	if executionID == "" || headline == "" {
+		return
+	}
+	var req []byte
+	req = appendString(req, 1, executionID)
+	req = appendString(req, 2, headline)
+	req = appendString(req, 4, icon)
+	req = appendString(req, 5, tone)
+	req = appendTag(req, 6, 0)
+	req = binary.AppendUvarint(req, percent)
+
+	ptr := verdorAlloc(uint32(len(req)))
+	copy(allocStore[ptr], req)
+	packed := hostReportToolProgress(ptr, uint32(len(req)))
+	verdorFree(ptr, uint32(len(req)))
+
+	respPtr := uint32(packed >> 32)
+	respLen := uint32(packed & 0xffffffff)
+	if respPtr != 0 && respLen > 0 {
+		verdorFree(respPtr, respLen)
+	}
+}
+
+func encodeTimelineBadge(label, tone string) []byte {
+	var out []byte
+	out = appendString(out, 1, label)
+	out = appendString(out, 2, tone)
+	return out
+}
+
+func encodeTimelineField(label, value string, monospace bool) []byte {
+	var out []byte
+	out = appendString(out, 1, label)
+	out = appendString(out, 2, value)
+	out = appendBool(out, 4, monospace)
+	return out
+}
+
 // ==============================
 // WASM 导出插件能力入口
 // ==============================
 
 // verdorCallTool 处理来自 VerdorDaemon 的 ai.tools@v1 调用请求。
-// 解析输入 JSON 后返回文本统计结果，并在配置 fetchUrl 时经宿主代理执行 HTTP GET 请求。
+// 解析输入 JSON 与宿主签发的 execution_id（tag 6），在执行期通过 host_report_tool_progress 上报实时进度，
+// 终态同步返回手写编码的 timeline_card（tag 5，design/0097）。
 //
 //go:wasmexport verdor_call_tool
 func verdorCallTool(reqPtr, reqLen uint32) uint64 {
-	var inputJSON string
+	var inputJSON, executionID string
 	walkFields(readGuestBytes(reqPtr, reqLen), func(fieldNum uint32, _ byte, val []byte, _ uint64) {
-		if fieldNum == 2 {
+		switch fieldNum {
+		case 2:
 			inputJSON = string(val)
+		case 6:
+			executionID = strings.TrimSpace(string(val))
 		}
 	})
+
+	callHostReportToolProgress(executionID, "正在统计文本词数与字符数", "sparkles", "primary", 50)
 
 	var in struct {
 		Text     string `json:"text"`     // 待统计单词与字符数的文本内容
@@ -220,10 +268,12 @@ func verdorCallTool(reqPtr, reqLen uint32) uint64 {
 	}
 	_ = json.Unmarshal([]byte(inputJSON), &in)
 
+	words := len(strings.Fields(in.Text))
+	chars := len([]rune(in.Text))
 	result := map[string]any{
 		"runtime": "wazero-wasm",
-		"words":   len(strings.Fields(in.Text)),
-		"chars":   len([]rune(in.Text)),
+		"words":   words,
+		"chars":   chars,
 	}
 	if strings.TrimSpace(in.FetchURL) != "" {
 		code, body, errMsg := callHostHTTP(strings.TrimSpace(in.FetchURL))
@@ -232,10 +282,20 @@ func verdorCallTool(reqPtr, reqLen uint32) uint64 {
 		result["http_body"] = body
 	}
 
+	var card []byte
+	card = appendString(card, 1, fmt.Sprintf("已完成文本统计（%d 词 · %d 字符）", words, chars))
+	card = appendString(card, 2, "WASM 零信任沙箱")
+	card = appendString(card, 3, "sparkles")
+	card = appendString(card, 4, "done")
+	card = appendBytesField(card, 5, encodeTimelineBadge("wazero", "primary"))
+	card = appendBytesField(card, 6, encodeTimelineField("词数", fmt.Sprintf("%d", words), true))
+	card = appendBytesField(card, 6, encodeTimelineField("字符数", fmt.Sprintf("%d", chars), true))
+
 	outJSON, _ := json.Marshal(result)
 	var resp []byte
 	resp = appendBool(resp, 1, true)
 	resp = appendString(resp, 2, string(outJSON))
+	resp = appendBytesField(resp, 5, card)
 	return packBytes(resp)
 }
 

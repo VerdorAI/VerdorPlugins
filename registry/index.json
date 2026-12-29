@@ -230,7 +230,7 @@
         "path": "official/demo-grpc-plugin"
       },
       "entryPath": "official/demo-grpc-plugin",
-      "manifestSha256": "73a26a3834df56ec1cd8870c925e536cd2492693092ea2299af828207652c2e7"
+      "manifestSha256": "c9b43ae28da8cec7f6141c8b033d8578beccb15bd45d9d1bb84eb61bdec6b129"
     },
     {
       "id": "demo-wasm-plugin",
@@ -288,7 +288,7 @@
         "path": "official/demo-wasm-plugin"
       },
       "entryPath": "official/demo-wasm-plugin",
-      "manifestSha256": "e1d4a3657d37339706723147bec7a2979a9820057ce2fa35b09e9d1e838f6009"
+      "manifestSha256": "0e4020c2ffd52e706119880c02489382ef55eb5b90ca62d55f72bd44c93f49f8"
     },
     {
       "id": "docker-inspector",

@@ -54,6 +54,8 @@
       "name": "summarize_text",
       "description": "Pure in-process WASM text statistics & optional proxied HTTP check",
       "requiresApproval": false,
+      "timelineDefaultTitle": "统计文本信息",
+      "timelineIcon": "sparkles",
       "inputSchema": {
         "type": "object",
         "properties": {

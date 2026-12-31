@@ -10,6 +10,7 @@ import os
 import re
 import stat
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -194,6 +195,38 @@ MAX_REGISTERED_VIEWS = 16
 MAX_OPTIMISTIC_TEMPLATE_BYTES = 256
 HOST_PROTOCOL_VERSION = 1
 
+ACTIVATION_CLAUSE_ALLOWED_KEYS = {
+    "requiresWorkspace",
+    "requiresGitRepo",
+    "gitHostKinds",
+    "anyWorkspaceFiles",
+    "allWorkspaceFiles",
+    "requiredSettings",
+    "requiredSecrets",
+}
+ACTIVATION_ALLOWED_KEYS = ACTIVATION_CLAUSE_ALLOWED_KEYS | {
+    "contexts",
+    "allowArchivedSession",
+    "anyOf",
+    "dynamicCheck",
+    "inactiveHint",
+    "inactiveAction",
+}
+ACTIVATION_CONTEXTS = {"session", "welcome"}
+ACTIVATION_GIT_HOST_KINDS = {"github", "gitlab", "gitea", "bitbucket", "local"}
+ACTIVATION_INACTIVE_ACTIONS = {"", "select_project", "start_session", "open_settings"}
+MAX_ACTIVATION_CONTEXTS = 2
+MAX_ACTIVATION_GIT_HOST_KINDS = 8
+MAX_ACTIVATION_WORKSPACE_FILES = 16
+MAX_ACTIVATION_WORKSPACE_FILE_BYTES = 128
+MAX_ACTIVATION_REQUIRED_SETTINGS = 8
+MAX_ACTIVATION_REQUIRED_SECRETS = 8
+MAX_ACTIVATION_ANY_OF_CLAUSES = 8
+MAX_ACTIVATION_INACTIVE_HINT_LEN = 120
+ACTIVATION_SETTING_KEY_RE = re.compile(r"^(?:[A-Za-z0-9_.:-]|\{project_id\})+$")
+ACTIVATION_SECRET_KEY_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+ACTIVATION_WILDCARD_CHARS = set("*?[]")
+
 
 def _rel_label(path: Path, root: Path) -> str:
     try:
@@ -305,6 +338,233 @@ def is_reserved_artifact_type_name(type_name: str) -> bool:
     return any(lower.startswith(prefix) for prefix in RESERVED_PREFIXES)
 
 
+def _has_control_char(text: str) -> bool:
+    return any(ord(ch) < 0x20 or ord(ch) == 0x7F or unicodedata.category(ch) == "Cc" for ch in text)
+
+
+def validate_activation_workspace_file_path(path: Any) -> str | None:
+    """校验 rightSide.activation 工作区相对文件路径（design/0102），合法返回 None，非法返回原因。"""
+    if not isinstance(path, str):
+        return "必须为字符串"
+    if not path or not path.strip():
+        return "不能为空"
+    if path != path.strip():
+        return "禁止包含首尾空白字符"
+    if len(path.encode("utf-8")) > MAX_ACTIVATION_WORKSPACE_FILE_BYTES:
+        return f"UTF-8 字节长度超过 {MAX_ACTIVATION_WORKSPACE_FILE_BYTES}"
+    if _has_control_char(path):
+        return "禁止包含控制字符"
+    if "\\" in path:
+        return "禁止包含反斜杠 '\\'"
+    if path.startswith("/"):
+        return "禁止使用绝对路径"
+    if len(path) >= 2 and path[0].isascii() and path[0].isalpha() and path[1] == ":":
+        return "禁止使用盘符绝对路径"
+    if path == "." or path.startswith("./"):
+        return "禁止使用前导 './' 或 '.'"
+    if any(ch in ACTIVATION_WILDCARD_CHARS for ch in path):
+        return "禁止包含通配符 '*?[]'"
+    segments = path.split("/")
+    if any(seg == "" for seg in segments):
+        return "禁止包含空路径段（如 '//' 或尾随 '/'）"
+    if any(seg == ".." for seg in segments):
+        return "禁止包含 '..' 路径穿越段"
+    if any(seg == "." for seg in segments):
+        return "禁止包含 '.' 路径段"
+    return None
+
+
+def _validate_inactive_hint_text(val: Any, field_label: str) -> list[str]:
+    errs: list[str] = []
+    if not isinstance(val, str):
+        errs.append(f"{field_label} 必须为字符串")
+        return errs
+    if len(val) > MAX_ACTIVATION_INACTIVE_HINT_LEN:
+        errs.append(f"{field_label} 长度超过 {MAX_ACTIVATION_INACTIVE_HINT_LEN} 个 Unicode 字符")
+    if _has_control_char(val):
+        errs.append(f"{field_label} 禁止包含控制字符")
+    if "<" in val or ">" in val:
+        errs.append(f"{field_label} 禁止包含 HTML 标签字符 '<' 或 '>'")
+    return errs
+
+
+def _validate_activation_clause(
+    clause: dict[str, Any],
+    clabel: str,
+    declared_secrets: set[str],
+) -> list[str]:
+    errs: list[str] = []
+    for bfield in ("requiresWorkspace", "requiresGitRepo"):
+        bval = clause.get(bfield)
+        if bval is not None and not isinstance(bval, bool):
+            errs.append(f"{clabel}.{bfield} 必须为布尔值")
+
+    git_hosts = clause.get("gitHostKinds")
+    if git_hosts is not None:
+        if not isinstance(git_hosts, list):
+            errs.append(f"{clabel}.gitHostKinds 必须为数组")
+        else:
+            if len(git_hosts) > MAX_ACTIVATION_GIT_HOST_KINDS:
+                errs.append(f"{clabel}.gitHostKinds 数量 {len(git_hosts)} 超过上限 {MAX_ACTIVATION_GIT_HOST_KINDS}")
+            seen_hosts: set[str] = set()
+            for hidx, host in enumerate(git_hosts):
+                if not isinstance(host, str) or host not in ACTIVATION_GIT_HOST_KINDS:
+                    errs.append(
+                        f"{clabel}.gitHostKinds[{hidx}]={host!r} 不在允许白名单 {sorted(ACTIVATION_GIT_HOST_KINDS)} 内"
+                    )
+                elif host in seen_hosts:
+                    errs.append(f"{clabel}.gitHostKinds 存在重复项 {host!r}")
+                else:
+                    seen_hosts.add(host)
+
+    for fkey in ("anyWorkspaceFiles", "allWorkspaceFiles"):
+        files = clause.get(fkey)
+        if files is not None:
+            if not isinstance(files, list):
+                errs.append(f"{clabel}.{fkey} 必须为数组")
+            else:
+                if len(files) > MAX_ACTIVATION_WORKSPACE_FILES:
+                    errs.append(f"{clabel}.{fkey} 数量 {len(files)} 超过上限 {MAX_ACTIVATION_WORKSPACE_FILES}")
+                for fidx, fpath in enumerate(files):
+                    ferr = validate_activation_workspace_file_path(fpath)
+                    if ferr is not None:
+                        errs.append(f"{clabel}.{fkey}[{fidx}] {fpath!r} 非法：{ferr}")
+
+    req_settings = clause.get("requiredSettings")
+    if req_settings is not None:
+        if not isinstance(req_settings, list):
+            errs.append(f"{clabel}.requiredSettings 必须为数组")
+        else:
+            if len(req_settings) > MAX_ACTIVATION_REQUIRED_SETTINGS:
+                errs.append(
+                    f"{clabel}.requiredSettings 数量 {len(req_settings)} 超过上限 {MAX_ACTIVATION_REQUIRED_SETTINGS}"
+                )
+            for sidx, skey in enumerate(req_settings):
+                if not isinstance(skey, str) or not skey:
+                    errs.append(f"{clabel}.requiredSettings[{sidx}] {skey!r} 必须为非空字符串")
+                elif len(skey.encode("utf-8")) > MAX_ACTIVATION_WORKSPACE_FILE_BYTES:
+                    errs.append(
+                        f"{clabel}.requiredSettings[{sidx}] {skey!r} 长度超过 {MAX_ACTIVATION_WORKSPACE_FILE_BYTES}"
+                    )
+                elif not ACTIVATION_SETTING_KEY_RE.match(skey):
+                    errs.append(
+                        f"{clabel}.requiredSettings[{sidx}] {skey!r} 非法（仅允许 [A-Za-z0-9_.:-] 与 '{{project_id}}' 占位符）"
+                    )
+
+    req_secrets = clause.get("requiredSecrets")
+    if req_secrets is not None:
+        if not isinstance(req_secrets, list):
+            errs.append(f"{clabel}.requiredSecrets 必须为数组")
+        else:
+            if len(req_secrets) > MAX_ACTIVATION_REQUIRED_SECRETS:
+                errs.append(
+                    f"{clabel}.requiredSecrets 数量 {len(req_secrets)} 超过上限 {MAX_ACTIVATION_REQUIRED_SECRETS}"
+                )
+            for kidx, skey in enumerate(req_secrets):
+                if not isinstance(skey, str) or not skey:
+                    errs.append(f"{clabel}.requiredSecrets[{kidx}] {skey!r} 必须为非空字符串")
+                elif len(skey.encode("utf-8")) > MAX_ACTIVATION_WORKSPACE_FILE_BYTES:
+                    errs.append(
+                        f"{clabel}.requiredSecrets[{kidx}] {skey!r} 长度超过 {MAX_ACTIVATION_WORKSPACE_FILE_BYTES}"
+                    )
+                elif not ACTIVATION_SECRET_KEY_RE.match(skey):
+                    errs.append(f"{clabel}.requiredSecrets[{kidx}] {skey!r} 键名格式非法")
+                elif skey not in declared_secrets:
+                    errs.append(
+                        f"{clabel}.requiredSecrets[{kidx}] {skey!r} 未在 manifest.permissions 中声明 'secret:{skey}'"
+                    )
+
+    return errs
+
+
+def _validate_right_side_activation(
+    activation: Any,
+    mlabel: str,
+    runtime_kind: str | None,
+    permissions: Any,
+) -> list[str]:
+    errs: list[str] = []
+    alabel = f"{mlabel}: rightSide.activation"
+    if not isinstance(activation, dict):
+        errs.append(f"{alabel} 必须为对象")
+        return errs
+
+    extra_keys = sorted(set(activation.keys()) - ACTIVATION_ALLOWED_KEYS)
+    if extra_keys:
+        errs.append(f"{alabel} 包含未允许字段 {extra_keys!r}")
+
+    declared_secrets: set[str] = set()
+    if isinstance(permissions, list):
+        for perm in permissions:
+            if isinstance(perm, str) and perm.startswith("secret:"):
+                skey = perm[len("secret:") :].strip()
+                if skey:
+                    declared_secrets.add(skey)
+
+    contexts = activation.get("contexts")
+    if contexts is not None:
+        if not isinstance(contexts, list):
+            errs.append(f"{alabel}.contexts 必须为数组")
+        else:
+            if len(contexts) > MAX_ACTIVATION_CONTEXTS:
+                errs.append(f"{alabel}.contexts 数量 {len(contexts)} 超过上限 {MAX_ACTIVATION_CONTEXTS}")
+            seen_ctx: set[str] = set()
+            for cidx, ctx in enumerate(contexts):
+                if not isinstance(ctx, str) or ctx not in ACTIVATION_CONTEXTS:
+                    errs.append(
+                        f"{alabel}.contexts[{cidx}]={ctx!r} 仅允许 {sorted(ACTIVATION_CONTEXTS)}"
+                    )
+                elif ctx in seen_ctx:
+                    errs.append(f"{alabel}.contexts 存在重复项 {ctx!r}")
+                else:
+                    seen_ctx.add(ctx)
+
+    allow_archived = activation.get("allowArchivedSession")
+    if allow_archived is not None and not isinstance(allow_archived, bool):
+        errs.append(f"{alabel}.allowArchivedSession 必须为布尔值")
+
+    dynamic_check = activation.get("dynamicCheck")
+    if dynamic_check is not None:
+        if not isinstance(dynamic_check, bool):
+            errs.append(f"{alabel}.dynamicCheck 必须为布尔值")
+        elif dynamic_check is True and runtime_kind in ("assets", "mcp"):
+            errs.append(f"{alabel}.dynamicCheck=true 严禁用于 runtime.kind={runtime_kind!r}")
+
+    inactive_hint = activation.get("inactiveHint")
+    if inactive_hint is not None:
+        errs.extend(_validate_inactive_hint_text(inactive_hint, f"{alabel}.inactiveHint"))
+
+    inactive_action = activation.get("inactiveAction")
+    if inactive_action is not None:
+        if not isinstance(inactive_action, str) or inactive_action not in ACTIVATION_INACTIVE_ACTIONS:
+            errs.append(
+                f"{alabel}.inactiveAction={inactive_action!r} 仅允许 {sorted(ACTIVATION_INACTIVE_ACTIONS)}"
+            )
+
+    errs.extend(_validate_activation_clause(activation, alabel, declared_secrets))
+
+    any_of = activation.get("anyOf")
+    if any_of is not None:
+        if not isinstance(any_of, list):
+            errs.append(f"{alabel}.anyOf 必须为数组")
+        else:
+            if len(any_of) > MAX_ACTIVATION_ANY_OF_CLAUSES:
+                errs.append(f"{alabel}.anyOf 数量 {len(any_of)} 超过上限 {MAX_ACTIVATION_ANY_OF_CLAUSES}")
+            for idx, clause in enumerate(any_of):
+                clabel = f"{alabel}.anyOf[{idx}]"
+                if not isinstance(clause, dict):
+                    errs.append(f"{clabel} 必须为对象")
+                    continue
+                if "anyOf" in clause:
+                    errs.append(f"{clabel} 严禁嵌套 anyOf")
+                extra_clause_keys = sorted(set(clause.keys()) - ACTIVATION_CLAUSE_ALLOWED_KEYS - {"anyOf"})
+                if extra_clause_keys:
+                    errs.append(f"{clabel} 包含未允许字段 {extra_clause_keys!r}")
+                errs.extend(_validate_activation_clause(clause, clabel, declared_secrets))
+
+    return errs
+
+
 def validate_manifest(
     plugin_dir: Path,
     manifest: dict[str, Any],
@@ -377,6 +637,9 @@ def validate_manifest(
                                 errs.append(
                                     f"{loc_label}.toolTimelineTitles[{tkey!r}] 长度超过 {MAX_TIMELINE_DEFAULT_TITLE_LEN}"
                                 )
+                rs_hint = loc_obj.get("rightSideInactiveHint")
+                if rs_hint is not None:
+                    errs.extend(_validate_inactive_hint_text(rs_hint, f"{loc_label}.rightSideInactiveHint"))
 
             for k, v in i18n.items():
                 if k == "defaultLocale":
@@ -823,6 +1086,17 @@ def validate_manifest(
                         errs.append(
                             f"{mlabel}: rightSide.sheet.defaultWidthRatio={ratio!r} 必须位于 [{MIN_SHEET_RATIO}, {MAX_SHEET_RATIO}]"
                         )
+
+            activation = right_side.get("activation")
+            if activation is not None:
+                errs.extend(
+                    _validate_right_side_activation(
+                        activation,
+                        mlabel,
+                        runtime_kind,
+                        manifest.get("permissions", []),
+                    )
+                )
 
     windows = manifest.get("windows")
     if "ui.window@v1" in provides_list:

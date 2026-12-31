@@ -129,6 +129,9 @@ FIXED_PERMISSIONS = {
 }
 
 NETWORK_PERM_RE = re.compile(r"^network:[a-zA-Z0-9.-]+(:[0-9]+)?$")
+NETWORK_WILDCARD_PERM_RE = re.compile(
+    r"^network:\*\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"
+)
 SECRET_PERM_RE = re.compile(r"^secret:[a-zA-Z0-9_.-]+$")
 MCP_PERM_RE = re.compile(r"^mcp:(?:stdio|remote):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$")
 
@@ -191,9 +194,19 @@ PROMPT_EXFIL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+def is_valid_network_permission(perm: str) -> bool:
+    """校验显式主机或受限子域通配（network:*.<domain>，至少 2 段且末段含字母），对齐 Daemon manifest.go。"""
+    if NETWORK_PERM_RE.match(perm):
+        return True
+    if NETWORK_WILDCARD_PERM_RE.match(perm):
+        tld = perm.rsplit(".", 1)[-1]
+        return any(ch.isascii() and ch.isalpha() for ch in tld)
+    return False
+
+
 def is_valid_permission(perm: str) -> bool:
     """判断单个权限声明是否属于 VerdorDaemon 规范权限词典。"""
-    if perm in FIXED_PERMISSIONS or NETWORK_PERM_RE.match(perm) or SECRET_PERM_RE.match(perm):
+    if perm in FIXED_PERMISSIONS or is_valid_network_permission(perm) or SECRET_PERM_RE.match(perm):
         return True
     m = MCP_PERM_RE.match(perm)
     if m and "__" not in m.group(1):

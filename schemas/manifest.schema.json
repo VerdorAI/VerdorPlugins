@@ -47,13 +47,55 @@
             "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,2}$"
           },
           "additionalProperties": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "displayName": { "type": "string" },
+              "description": { "type": "string" },
+              "rightSideTitle": { "type": "string" },
+              "rightSideInactiveHint": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "tools": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              },
+              "toolTimelineTitles": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              }
+            }
           }
         }
       },
       "patternProperties": {
         "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,2}$": {
-          "type": "object"
+          "type": "object",
+          "properties": {
+            "displayName": { "type": "string" },
+            "description": { "type": "string" },
+            "rightSideTitle": { "type": "string" },
+            "rightSideInactiveHint": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "tools": {
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            },
+            "toolTimelineTitles": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            }
+          }
         }
       },
       "additionalProperties": false
@@ -284,7 +326,7 @@
           },
           {
             "type": "string",
-            "pattern": "^network:[a-zA-Z0-9.-]+(:[0-9]+)?$"
+            "pattern": "^network:([a-zA-Z0-9.-]+(:[0-9]+)?|\\*\\.([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)$"
           },
           {
             "type": "string",
@@ -361,6 +403,136 @@
               "staleAfterMs": { "type": "integer", "minimum": 0 },
               "optimisticTitleTemplate": { "type": "string", "maxLength": 256 },
               "optimisticSubtitleTemplate": { "type": "string", "maxLength": 256 }
+            }
+          }
+        },
+        "activation": {
+          "type": "object",
+          "description": "Declarative right-side surface activation rules and optional dynamic hook (design/0102).",
+          "additionalProperties": false,
+          "properties": {
+            "contexts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["session", "welcome"]
+              },
+              "uniqueItems": true,
+              "maxItems": 2
+            },
+            "allowArchivedSession": { "type": "boolean" },
+            "requiresWorkspace": { "type": "boolean" },
+            "requiresGitRepo": { "type": "boolean" },
+            "gitHostKinds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["github", "gitlab", "gitea", "bitbucket", "local"]
+              },
+              "uniqueItems": true,
+              "maxItems": 8
+            },
+            "anyWorkspaceFiles": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "allWorkspaceFiles": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "requiredSettings": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "requiredSecrets": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "anyOf": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "requiresWorkspace": { "type": "boolean" },
+                  "requiresGitRepo": { "type": "boolean" },
+                  "gitHostKinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": ["github", "gitlab", "gitea", "bitbucket", "local"]
+                    },
+                    "uniqueItems": true,
+                    "maxItems": 8
+                  },
+                  "anyWorkspaceFiles": {
+                    "type": "array",
+                    "maxItems": 16,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "allWorkspaceFiles": {
+                    "type": "array",
+                    "maxItems": 16,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "requiredSettings": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "requiredSecrets": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  }
+                }
+              }
+            },
+            "dynamicCheck": { "type": "boolean" },
+            "inactiveHint": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "inactiveAction": {
+              "type": "string",
+              "enum": ["", "select_project", "start_session", "open_settings"]
             }
           }
         },

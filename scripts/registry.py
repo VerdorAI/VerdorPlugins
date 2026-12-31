@@ -119,6 +119,7 @@ TOOL_ALLOWED_KEYS = {
     "inputSchema",
     "timelineDefaultTitle",
     "timelineIcon",
+    "maxTimeoutSec",
 }
 TIMELINE_ICON_ALLOWLIST = {
     "puzzle",
@@ -1228,6 +1229,10 @@ def validate_manifest(
                 if tl_icon is not None:
                     if not isinstance(tl_icon, str) or tl_icon not in TIMELINE_ICON_ALLOWLIST:
                         errs.append(f"{mlabel}: tool {tname!r} timelineIcon={tl_icon!r} 不在允许白名单内")
+                max_timeout = tool.get("maxTimeoutSec")
+                if max_timeout is not None:
+                    if isinstance(max_timeout, bool) or not isinstance(max_timeout, int) or max_timeout < 1 or max_timeout > 1800:
+                        errs.append(f"{mlabel}: tool {tname!r} maxTimeoutSec={max_timeout!r} 必须为 1..1800 的整数")
 
     slash_commands = manifest.get("slashCommands")
     if slash_commands is not None:

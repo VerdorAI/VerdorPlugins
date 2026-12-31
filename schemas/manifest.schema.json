@@ -660,6 +660,11 @@
               "activity",
               "external-link"
             ]
+          },
+          "maxTimeoutSec": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1800
           }
         }
       }
